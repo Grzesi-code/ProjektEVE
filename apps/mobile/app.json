@@ -2,7 +2,7 @@
   "expo": {
     "name": "EVE",
     "slug": "eve",
-    "version": "0.1.0",
+    "version": "0.1.0-alpha.2",
     "scheme": "eve",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
@@ -13,7 +13,6 @@
       "package": "dev.eve.assistant",
       "versionCode": 1,
       "softwareKeyboardLayoutMode": "resize",
-      "edgeToEdgeEnabled": true,
       "permissions": ["android.permission.INTERNET", "android.permission.POST_NOTIFICATIONS"]
     },
     "plugins": [
