@@ -11,6 +11,9 @@ Wszystkie istotne zmiany w projekcie EVE. Format oparty na
 - Kompozytor czatu i arkusze dolne (`Sheet`) unoszą się nad klawiaturą na Androidzie 16
   (edge-to-edge), korzystając z rzeczywistej wysokości IME zamiast `KeyboardAvoidingView`.
 - Nagłówek czatu pokazuje zapisany model, zanim silnik zdąży odświeżyć listę modeli.
+- `glob`/`grep`: ripgrep jest pakowany jako `libripgrep.so` w `nativeLibraryDir`, a silnik
+  dostaje `OPENCODE_RIPGREP_PATH` (Android blokuje wykonywanie plików pobranych do katalogu
+  danych aplikacji).
 
 ## [0.1.0-alpha.2] - 2026-12-30
 

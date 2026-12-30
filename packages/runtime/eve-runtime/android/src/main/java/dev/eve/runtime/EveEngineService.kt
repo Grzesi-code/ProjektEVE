@@ -197,6 +197,14 @@ class EveEngineService : Service() {
       env["TERM"] = "dumb"
       env["NO_COLOR"] = "1"
 
+      // Android refuses to exec binaries downloaded into the app's data dir (W^X), so
+      // ripgrep ships as libripgrep.so in nativeLibraryDir and OpenCode is pointed at it.
+      val ripgrep = File(applicationInfo.nativeLibraryDir, "libripgrep.so")
+      if (ripgrep.exists()) {
+        if (!ripgrep.canExecute()) ripgrep.setExecutable(true)
+        env["OPENCODE_RIPGREP_PATH"] = ripgrep.absolutePath
+      }
+
       val proc = builder.start()
       process = proc
       pid = pidOf(proc)

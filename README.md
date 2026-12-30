@@ -90,6 +90,13 @@ pnpm install
 #    Umieść ją jako:
 #    packages/runtime/eve-runtime/android/src/main/jniLibs/arm64-v8a/libopencode.so
 
+# 1b. ripgrep 16.0.0 dla Androida (arm64) - nie jest w repo, bo (*.so) jest ignorowane.
+#     Silnik nie moze go odpalic z katalogu danych aplikacji (W^X), wiec runtime ustawia
+#     OPENCODE_RIPGREP_PATH na nativeLibraryDir/libripgrep.so.
+#     Plik: .../jniLibs/arm64-v8a/libripgrep.so
+#     (mozna go wziac z cache OpenCode po pierwszym uruchomieniu:
+#      home/.cache/opencode/bin/ripgrep/16.0.0-*/rg)
+
 # 2. Wygeneruj projekt natywny i zbuduj APK
 cd apps/mobile
 pnpm prebuild
