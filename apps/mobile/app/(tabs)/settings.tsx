@@ -13,6 +13,7 @@ import {
   ExternalLink,
   FileText,
   Fingerprint,
+  HardDrive,
   KeyRound,
   Palette,
   Play,
@@ -386,6 +387,18 @@ export default function SettingsScreen() {
             subtitle={`${memory.facts.length} faktów · ${Object.values(memory.sessions).filter((s) => s.summary?.trim()).length} streszczeń · profil, AGENTS.md i MEMORY.md`}
             value={memory.settings.enabled ? 'Włączona' : 'Wyłączona'}
             onPress={() => router.push('/memory')}
+          />
+        </Card>
+
+        {/* DANE URZĄDZENIA */}
+        <SectionLabel>DANE URZĄDZENIA</SectionLabel>
+        <Card padded={false}>
+          <ListRow
+            icon={HardDrive}
+            title="Dane i pamięć"
+            subtitle="ile EVE zajmuje: silnik, cache, modele, historia czatów, klucze — podgląd i czyszczenie"
+            value="Podgląd"
+            onPress={() => router.push('/storage')}
           />
         </Card>
 

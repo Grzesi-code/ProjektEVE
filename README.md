@@ -1,6 +1,6 @@
 # EVE
 
-**Status: `0.3.0` — silnik lokalny + czat + BYOK + pamięć i persona + dialogi EVE**
+**Status: `0.4.0` — silnik lokalny + czat + BYOK + pamięć i persona + panel danych**
 
 EVE to **otwartoźródłowa (MIT) aplikacja-asystent AI na telefon** — działa jak ChatGPT /
 Gemini, ale zamiast serwerów OpenAI rozmawia z **Twoim własnym OpenCode**, który działa
@@ -27,7 +27,7 @@ z laptopem.
 - **Tylko Android.** iOS nie jest wspierany.
 - **MIT.** Kod, buildy, APK — na GitHubie; bez „open core”.
 
-## Co działa w `0.3.0`
+## Co działa w `0.4.0`
 
 - **Wbudowany silnik** — OpenCode 2.7.0 (natywna binarka aarch64, Bionic, bez Linuksa)
   uruchamiany jako usługa pierwszoplanowa Androida i nasłuchujący wyłącznie na `127.0.0.1`
@@ -46,9 +46,13 @@ z laptopem.
   streszczenia długich rozmów, „Streść teraz” w menu czatu). EVE generuje `AGENTS.md` i `MEMORY.md`
   w prywatnym katalogu silnika i wstrzykuje pamięć do kontekstu każdej rozmowy. Wszystko lokalnie,
   z przełącznikami w Ustawieniach → Pamięć i persona.
+- **Panel danych** (Ustawienia → Dane urządzenia → Dane i pamięć) — ile EVE zajmuje na telefonie:
+  łącznie z APK i bibliotekami natywnymi oraz rozbicie na historię czatów, cache, modele, silnik,
+  logi, klucze providerów, pamięć EVE i dane aplikacji. Każda kategoria ma podgląd plików
+  z rozmiarami i bezpieczne czyszczenie (cache, modele, logi, rozmowy, klucze).
 - **Ustawienia** — status silnika (restart / stop), domyślny model, klucze, odświeżanie listy
-  modeli, eksport rozmów do JSON, usuwanie wszystkich rozmów, pamięć i persona, rozmiar czcionki,
-  blokada biometryczna, informacje o aplikacji.
+  modeli, eksport rozmów do JSON, usuwanie wszystkich rozmów, pamięć i persona, dane urządzenia,
+  rozmiar czcionki, blokada biometryczna, informacje o aplikacji.
 - **Wygląd** — styl Nothing OS: czarne tło, białe pismo, czerwień Nothing jako akcent,
   pigułki, okrągłe przyciski, matryce kropek, Inter + JetBrains Mono. Dialogi potwierdzeń
   (usuwanie, zatrzymanie silnika, czyszczenie pamięci) to własne karty EVE zamiast natywnego
@@ -57,7 +61,6 @@ z laptopem.
 ## Czego jeszcze nie ma (plan na kolejne wersje)
 
 - głos (dyktowanie i czytanie odpowiedzi),
-- panel kontroli pamięci urządzenia i zużycia danych (w tym rozmiary historii czatów),
 - projekty, generowanie obrazów,
 - integracje z telefonem, opcjonalne MCP (rdzeń nigdy go nie wymaga),
 - podpisany keystore wydania i publikacja w F-Droid.

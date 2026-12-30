@@ -1,6 +1,6 @@
 {
   "name": "@eve/opencode-adapter",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "license": "MIT",
   "description": "The ONLY package that talks to OpenCode (@opencode/client over loopback HTTP + SSE).",

@@ -8,6 +8,32 @@ Wersjonowanie od `0.2.0`: **SemVer 2.0.0 (`X.Y.Z`)** — `MAJOR` zostaje `0` do 
 poprawki błędów. Przykłady: `0.2.0` (nowe funkcje) → `0.2.1` (poprawka) → `0.3.0` (kolejny
 duży update). Szczegóły w `docs/VERSIONING.md`.
 
+## [0.4.0] - 2026-12-30
+
+Panel danych: ile EVE zajmuje na telefonie i co dokładnie trzyma — z podglądem plików i czyszczeniem.
+
+### Added
+- **Dane i pamięć urządzenia** (Ustawienia → Dane urządzenia → Dane i pamięć): łączny rozmiar EVE
+  (dane w prywatnym katalogu aplikacji + APK + biblioteki natywne) oraz rozbicie na kategorie:
+  historia czatów, cache, modele, silnik, logi silnika, klucze providerów, pamięć EVE i dane
+  aplikacji (AsyncStorage/ustawienia).
+- **Podgląd każdej kategorii**: lista plików z rozmiarami (do 40 największych), liczba plików i
+  łączny rozmiar; dla kluczy — lista providerów bez pokazywania treści kluczy; dla pamięci —
+  liczniki faktów/streszczeń i skrót do ekranu Pamięć i persona.
+- **Czyszczenie z panelu**: cache (bez modeli), modele z cache, logi silnika, wszystkie rozmowy
+  (razem z pamięcią krótkotrwałą, metadanymi i plikami bazy historii — silnik restartuje się przy
+  tym, żeby SQLite faktycznie zwolnił miejsce), pojedyncze lub wszystkie klucze providerów.
+  Silnik i dane aplikacji są tylko do podglądu (z wyjaśnieniem, gdzie bezpiecznie zwolnić miejsce).
+- **`@eve/core`**: czysty moduł `storage.ts` (klasyfikacja ścieżek, agregacja kategorii, formatowanie
+  rozmiarów po polsku) + 8 testów jednostkowych.
+- **`@eve/runtime` / natywnie (Kotlin)**: `getStorageSnapshot`, `clearStorageCache`,
+  `clearStorageModels`, `clearStorageLogs`, `clearStorageHistory` — skan prywatnych katalogów
+  aplikacji, rozmiar APK i bibliotek natywnych, bezpieczne czyszczenie zgodne z klasyfikacją.
+
+### Changed
+- Wersja `0.4.0` (nowe funkcje; `versionCode` 4).
+- Ustawienia: nowa sekcja DANE URZĄDZENIA z wejściem do panelu.
+
 ## [0.3.0] - 2026-12-30
 
 Pamięć EVE (profil/persona, fakty długotrwałe, streszczenia rozmów) i własne dialogi w stylu Nothing OS.
@@ -179,7 +205,8 @@ Pierwsze wydanie: plan i research, jeszcze bez kodu aplikacji.
 - *(historia tego samego dnia)* przejście przez kierunek „EVE Cloud” (odrzucony —
   użytkownik nie chce nic hostować) do kierunku finalnego: lokalny OpenCode na Androidzie.
 
-[Unreleased]: https://github.com/Grzesi-code/ProjektEVE/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Grzesi-code/ProjektEVE/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Grzesi-code/ProjektEVE/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Grzesi-code/ProjektEVE/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Grzesi-code/ProjektEVE/releases/tag/v0.2.0
 [0.1.0-alpha.2]: https://github.com/Grzesi-code/ProjektEVE/releases/tag/v0.1.0-alpha.2

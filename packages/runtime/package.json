@@ -1,6 +1,6 @@
 {
   "name": "@eve/runtime",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "license": "MIT",
   "description": "EVE engine runtime: starts/stops the embedded OpenCode binary via the Android foreground service (Expo module) and waits until the loopback API answers.",

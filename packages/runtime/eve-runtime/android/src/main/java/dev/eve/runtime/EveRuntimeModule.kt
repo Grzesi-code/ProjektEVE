@@ -1,5 +1,6 @@
 package dev.eve.runtime
 
+import android.content.Context
 import android.content.Intent
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -7,15 +8,207 @@ import java.io.File
 
 /** JS bridge for the EVE engine foreground service (see `@eve/runtime`). */
 class EveRuntimeModule : Module() {
+  private companion object {
+    const val MAX_STORAGE_FILES = 20_000
+    val MODEL_SEGMENT = Regex("^models(\\.|$)", RegexOption.IGNORE_CASE)
+    val HISTORY_DB = Regex("^opencode.*\\.(db|sqlite)(-wal|-shm|-journal)?$", RegexOption.IGNORE_CASE)
+  }
+
+  private data class StorageScan(
+    val files: MutableList<Map<String, Any>> = ArrayList(),
+    var count: Int = 0,
+    var truncated: Boolean = false,
+  )
+
+  private fun context(): Context =
+    appContext.reactContext?.applicationContext ?: throw IllegalStateException("Brak kontekstu Androida")
+
   /** Memory files live next to the engine's global config: `<filesDir>/engine/home/.config/opencode`. */
   private fun memoryFile(name: String): File {
     if (name != "AGENTS.md" && name != "MEMORY.md") {
       throw IllegalArgumentException("Niedozwolona nazwa pliku pamięci: $name")
     }
-    val context = appContext.reactContext?.applicationContext
-      ?: throw IllegalStateException("Brak kontekstu Androida")
-    val configDir = File(File(File(File(context.filesDir, "engine"), "home"), ".config"), "opencode")
+    val configDir = File(File(File(File(context().filesDir, "engine"), "home"), ".config"), "opencode")
     return File(configDir, name)
+  }
+
+  /** Mirrors `isModelStoragePath` in `@eve/core`: a segment starting with "models" (models.json, models/…). */
+  private fun isModelPath(relativePath: String): Boolean =
+    relativePath.split('/').any { MODEL_SEGMENT.containsMatchIn(it) }
+
+  private fun scanDir(dir: File, prefix: String, scan: StorageScan, depth: Int = 0) {
+    if (depth > 24 || scan.truncated) return
+    val children = try {
+      dir.listFiles()
+    } catch (_: Throwable) {
+      null
+    } ?: return
+    for (child in children) {
+      if (scan.truncated) return
+      try {
+        val path = "$prefix/${child.name}"
+        if (child.isDirectory) {
+          scanDir(child, path, scan, depth + 1)
+        } else if (child.isFile) {
+          if (scan.count >= MAX_STORAGE_FILES) {
+            scan.truncated = true
+            return
+          }
+          scan.files.add(mapOf("path" to path, "bytes" to child.length()))
+          scan.count += 1
+        }
+      } catch (_: Throwable) {
+      }
+    }
+  }
+
+  /** Walks private app storage and returns every file with its size, plus read-only APK/lib sizes. */
+  private fun scanStorage(): Map<String, Any?> {
+    val ctx = context()
+    val scan = StorageScan()
+    scanDir(ctx.filesDir, "files", scan)
+    scanDir(ctx.cacheDir, "cache", scan)
+    ctx.codeCacheDir?.let { scanDir(it, "code_cache", scan) }
+    val dataDir = File(ctx.applicationInfo.dataDir)
+    scanDir(File(dataDir, "databases"), "databases", scan)
+    scanDir(File(dataDir, "shared_prefs"), "shared_prefs", scan)
+    try {
+      scanDir(ctx.noBackupFilesDir, "no_backup", scan)
+    } catch (_: Throwable) {
+    }
+
+    val appInfo = ctx.applicationInfo
+    val apkFiles = ArrayList<File>()
+    appInfo.sourceDir?.let { apkFiles.add(File(it)) }
+    appInfo.splitSourceDirs?.forEach { apkFiles.add(File(it)) }
+    val apkBytes = apkFiles.sumOf { file -> try { if (file.isFile) file.length() else 0L } catch (_: Throwable) { 0L } }
+    val nativeLibBytes = try {
+      File(appInfo.nativeLibraryDir).listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+    } catch (_: Throwable) {
+      0L
+    }
+    return mapOf(
+      "files" to scan.files,
+      "truncated" to scan.truncated,
+      "apkBytes" to apkBytes,
+      "nativeLibBytes" to nativeLibBytes,
+    )
+  }
+
+  /** Deletes directory contents (optionally skipping model files); returns freed bytes. The directory itself stays. */
+  private fun clearDirContents(dir: File, relPrefix: String, skipModels: Boolean): Long {
+    var freed = 0L
+    val children = try {
+      dir.listFiles()
+    } catch (_: Throwable) {
+      null
+    } ?: return 0L
+    for (child in children) {
+      val rel = if (relPrefix.isEmpty()) child.name else "$relPrefix/${child.name}"
+      try {
+        if (child.isDirectory) {
+          freed += clearDirContents(child, rel, skipModels)
+          try {
+            if (child.listFiles()?.isEmpty() == true) child.delete()
+          } catch (_: Throwable) {
+          }
+        } else if (child.isFile) {
+          if (skipModels && isModelPath(rel)) continue
+          val size = child.length()
+          if (child.delete()) freed += size
+        }
+      } catch (_: Throwable) {
+      }
+    }
+    return freed
+  }
+
+  /** Deletes only model files under [dir]; returns freed bytes. Empty directories are removed. */
+  private fun deleteModelFiles(dir: File, relPrefix: String): Long {
+    var freed = 0L
+    val children = try {
+      dir.listFiles()
+    } catch (_: Throwable) {
+      null
+    } ?: return 0L
+    for (child in children) {
+      val rel = if (relPrefix.isEmpty()) child.name else "$relPrefix/${child.name}"
+      try {
+        if (child.isDirectory) {
+          freed += deleteModelFiles(child, rel)
+          try {
+            if (child.listFiles()?.isEmpty() == true) child.delete()
+          } catch (_: Throwable) {
+          }
+        } else if (child.isFile && isModelPath(rel)) {
+          val size = child.length()
+          if (child.delete()) freed += size
+        }
+      } catch (_: Throwable) {
+      }
+    }
+    return freed
+  }
+
+  private fun clearStorageCacheNative(): Long {
+    val ctx = context()
+    val engine = File(ctx.filesDir, "engine")
+    var freed = 0L
+    freed += clearDirContents(ctx.cacheDir, "", true)
+    ctx.codeCacheDir?.let { freed += clearDirContents(it, "", true) }
+    freed += clearDirContents(File(engine, "tmp"), "", true)
+    return freed
+  }
+
+  private fun clearStorageModelsNative(): Long {
+    val ctx = context()
+    val engine = File(ctx.filesDir, "engine")
+    var freed = 0L
+    freed += deleteModelFiles(ctx.cacheDir, "")
+    ctx.codeCacheDir?.let { freed += deleteModelFiles(it, "") }
+    freed += deleteModelFiles(File(engine, "tmp"), "")
+    freed += deleteModelFiles(File(File(engine, "home"), ".cache"), "")
+    return freed
+  }
+
+  /**
+   * Deletes the OpenCode chat history database files (opencode*.db, -wal, -shm) under the engine's
+   * share dir. Must only be called while the engine is stopped so SQLite is not writing to them;
+   * the engine recreates the database on next start. Returns freed bytes.
+   */
+  private fun clearStorageHistoryNative(): Long {
+    val ctx = context()
+    val opencodeDir = File(File(ctx.filesDir, "engine"), "home/.local/share/opencode")
+    var freed = 0L
+    try {
+      opencodeDir.listFiles()?.forEach { child ->
+        if (child.isFile && HISTORY_DB.matches(child.name)) {
+          val size = child.length()
+          if (child.delete()) freed += size
+        }
+      }
+    } catch (_: Throwable) {
+    }
+    return freed
+  }
+
+  private fun clearStorageLogsNative(): Long {
+    val ctx = context()
+    val engine = File(ctx.filesDir, "engine")
+    val home = File(engine, "home")
+    var freed = 0L
+    try {
+      engine.listFiles()?.forEach { child ->
+        if (child.isFile && child.name.startsWith("engine.log")) {
+          val size = child.length()
+          if (child.delete()) freed += size
+        }
+      }
+    } catch (_: Throwable) {
+    }
+    freed += clearDirContents(File(home, ".local/share/opencode/log"), "", false)
+    freed += clearDirContents(File(home, ".local/state/opencode/log"), "", false)
+    return freed
   }
 
   override fun definition() = ModuleDefinition {
@@ -71,5 +264,20 @@ class EveRuntimeModule : Module() {
       val target = memoryFile(name)
       if (target.exists()) target.readText(Charsets.UTF_8) else null
     }
+
+    /** Data panel: file list + sizes of private app storage, APK and extracted native libs. */
+    Function("getStorageSnapshot") { scanStorage() }
+
+    /** Clears cache/code_cache/engine tmp (keeps model files); returns freed bytes. */
+    Function("clearStorageCache") { clearStorageCacheNative() }
+
+    /** Deletes cached model files only; returns freed bytes. */
+    Function("clearStorageModels") { clearStorageModelsNative() }
+
+    /** Deletes engine logs (engine.log*, OpenCode log dirs); returns freed bytes. */
+    Function("clearStorageLogs") { clearStorageLogsNative() }
+
+    /** Deletes chat history DB files; call only while the engine is stopped. Returns freed bytes. */
+    Function("clearStorageHistory") { clearStorageHistoryNative() }
   }
 }

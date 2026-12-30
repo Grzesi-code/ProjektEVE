@@ -3,3 +3,4 @@ export * from './chat';
 export * from './models';
 export * from './time';
 export * from './memory';
+export * from './storage';

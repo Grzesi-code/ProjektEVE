@@ -117,6 +117,7 @@ function ThemedRoot() {
         <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
         <Stack.Screen name="chat/[id]" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="memory" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="storage" options={{ animation: 'slide_from_right' }} />
       </Stack>
       {notice ? (
         <View pointerEvents="none" style={[styles.noticeWrap, { bottom: insets.bottom + 86 }]}>

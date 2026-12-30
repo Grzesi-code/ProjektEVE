@@ -22,6 +22,18 @@ export type RuntimeEngineInfo = NativeEngineInfo & { baseUrl: string };
 /** Files EVE generates in the engine's global OpenCode config directory. */
 export type MemoryFileName = 'AGENTS.md' | 'MEMORY.md';
 
+/** One file found in the app's private storage; `path` is relative to the data dir (`files/...`, `cache/...`). */
+export type NativeStorageFile = { path: string; bytes: number };
+
+/** Raw storage scan returned by the Android runtime (classification lives in `@eve/core`). */
+export type NativeStorageSnapshot = {
+  files: NativeStorageFile[];
+  /** true when the scan hit its entry cap; totals are a lower bound then */
+  truncated: boolean;
+  apkBytes: number;
+  nativeLibBytes: number;
+};
+
 type EveRuntimeNativeModule = {
   getEngineInfo(): NativeEngineInfo;
   startEngine(port: number): boolean;
@@ -29,7 +41,78 @@ type EveRuntimeNativeModule = {
   writeMemoryFile(name: MemoryFileName, content: string): boolean;
   deleteMemoryFile(name: MemoryFileName): boolean;
   readMemoryFile(name: MemoryFileName): string | null;
+  getStorageSnapshot(): NativeStorageSnapshot;
+  clearStorageCache(): number;
+  clearStorageModels(): number;
+  clearStorageLogs(): number;
+  clearStorageHistory(): number;
 };
+
+const EMPTY_STORAGE: NativeStorageSnapshot = { files: [], truncated: false, apkBytes: 0, nativeLibBytes: 0 };
+
+/** Scans private app storage (files, cache, databases, prefs) plus APK/lib sizes. Empty outside Android. */
+export function getStorageSnapshot(): NativeStorageSnapshot {
+  const native = getNative();
+  if (!native) return { ...EMPTY_STORAGE, files: [] };
+  try {
+    const snap = native.getStorageSnapshot();
+    return {
+      files: Array.isArray(snap?.files) ? snap.files : [],
+      truncated: Boolean(snap?.truncated),
+      apkBytes: Number(snap?.apkBytes) || 0,
+      nativeLibBytes: Number(snap?.nativeLibBytes) || 0,
+    };
+  } catch {
+    return { ...EMPTY_STORAGE, files: [] };
+  }
+}
+
+/**
+ * Deletes the engine's chat history database files (`opencode*.db*`). ONLY call while the engine
+ * is stopped — SQLite must not be writing to them. The engine recreates the DB on next start.
+ */
+export function clearStorageHistory(): number {
+  const native = getNative();
+  if (!native) return 0;
+  try {
+    return Number(native.clearStorageHistory()) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Clears cache / code_cache / engine tmp (skips model files); returns freed bytes. */
+export function clearStorageCache(): number {
+  const native = getNative();
+  if (!native) return 0;
+  try {
+    return Number(native.clearStorageCache()) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Deletes cached model files only; returns freed bytes. */
+export function clearStorageModels(): number {
+  const native = getNative();
+  if (!native) return 0;
+  try {
+    return Number(native.clearStorageModels()) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Deletes engine logs (engine.log*, OpenCode log dirs); returns freed bytes. */
+export function clearStorageLogs(): number {
+  const native = getNative();
+  if (!native) return 0;
+  try {
+    return Number(native.clearStorageLogs()) || 0;
+  } catch {
+    return 0;
+  }
+}
 
 /** Writes `AGENTS.md` / `MEMORY.md` into the engine config dir. No-op outside Android. */
 export function writeMemoryFile(name: MemoryFileName, content: string): boolean {
