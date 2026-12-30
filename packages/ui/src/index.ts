@@ -1,6 +1,7 @@
 export * from './tokens';
 export * from './theme';
 export * from './haptics';
+export * from './keyboard';
 export * from './components/AppText';
 export * from './components/Buttons';
 export * from './components/Card';

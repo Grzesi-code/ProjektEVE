@@ -13,6 +13,14 @@ import {
 import { describeError } from '@eve/opencode-adapter';
 import { useApp } from './AppProvider';
 
+/** `providerID/modelID` from settings, used before the live model list has loaded. */
+function modelRefFromKey(key: string | undefined): { providerID: string; modelID: string } | undefined {
+  if (!key) return undefined;
+  const slash = key.indexOf('/');
+  if (slash <= 0 || slash === key.length - 1) return undefined;
+  return { providerID: key.slice(0, slash), modelID: key.slice(slash + 1) };
+}
+
 export type ChatController = {
   state: ChatState;
   loading: boolean;
@@ -27,7 +35,7 @@ export type ChatController = {
 
 /** Drives one conversation: loads history, applies SSE events, sends prompts. */
 export function useChat(sessionID: string): ChatController {
-  const { adapter, defaultModel, bumpSessions, showNotice, refreshModels } = useApp();
+  const { adapter, defaultModel, settings, bumpSessions, showNotice, refreshModels } = useApp();
   const [state, setState] = useState<ChatState>(() => createChatState(sessionID));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -88,7 +96,9 @@ export function useChat(sessionID: string): ChatController {
           sessionID,
           text: trimmed || 'Opisz załączone obrazy.',
           attachments,
-          model: defaultModel ? { providerID: defaultModel.providerID, modelID: defaultModel.key.slice(defaultModel.providerID.length + 1) } : undefined,
+          model: defaultModel
+            ? { providerID: defaultModel.providerID, modelID: defaultModel.key.slice(defaultModel.providerID.length + 1) }
+            : modelRefFromKey(settings.modelKey),
         });
         bumpSessions();
         return true;
@@ -100,7 +110,7 @@ export function useChat(sessionID: string): ChatController {
         return false;
       }
     },
-    [adapter, bumpSessions, defaultModel, refreshModels, sessionID],
+    [adapter, bumpSessions, defaultModel, refreshModels, sessionID, settings.modelKey],
   );
 
   const stop = useCallback(async () => {

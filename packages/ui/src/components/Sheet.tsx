@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from 'lucide-react-native';
+import { useKeyboardHeight } from '../keyboard';
 import { colors, radius, space } from '../tokens';
 import { AppText } from './AppText';
 import { CircleButton } from './Buttons';
@@ -20,9 +21,11 @@ export type SheetProps = {
 /** Bottom sheet: raised surface, 28px top radius, grabber, title and close button. */
 export function Sheet({ visible, onClose, title, subtitle, children, maxHeightRatio = 0.82, testID }: SheetProps) {
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.root}>
+      {/* Android edge-to-edge does not resize the window for the IME, so lift the sheet with padding. */}
+      <View style={[styles.root, { paddingBottom: keyboardHeight }]}>
         <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Zamknij arkusz" accessibilityRole="button" />
         <View testID={testID} style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16), maxHeight: `${Math.round(maxHeightRatio * 100)}%` as `${number}%` }]}>
           <View style={styles.grabber} />
@@ -39,7 +42,7 @@ export function Sheet({ visible, onClose, title, subtitle, children, maxHeightRa
           </View>
           <View style={{ flexShrink: 1 }}>{children}</View>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }

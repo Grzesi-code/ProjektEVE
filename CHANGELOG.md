@@ -7,7 +7,12 @@ Wszystkie istotne zmiany w projekcie EVE. Format oparty na
 
 ## [Unreleased]
 
-## [0.1.0-alpha.2] — 2026-12-30
+### Fixed
+- Kompozytor czatu i arkusze dolne (`Sheet`) unoszą się nad klawiaturą na Androidzie 16
+  (edge-to-edge), korzystając z rzeczywistej wysokości IME zamiast `KeyboardAvoidingView`.
+- Nagłówek czatu pokazuje zapisany model, zanim silnik zdąży odświeżyć listę modeli.
+
+## [0.1.0-alpha.2] - 2026-12-30
 
 Pierwsza działająca wersja: lokalny silnik OpenCode na telefonie + czat + klucze providerów.
 

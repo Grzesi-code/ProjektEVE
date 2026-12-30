@@ -3,8 +3,6 @@ import {
   Alert,
   FlatList,
   Image,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   StyleSheet,
   TextInput,
@@ -46,6 +44,7 @@ import {
   Sheet,
   space,
   TypingDots,
+  useKeyboardHeight,
 } from '@eve/ui';
 import {
   shortModelName,
@@ -67,6 +66,7 @@ const MAX_ATTACHMENTS = 4;
 export default function ChatScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
   const params = useLocalSearchParams<{ id: string }>();
   const sessionID = typeof params.id === 'string' ? params.id : Array.isArray(params.id) ? params.id[0]! : '';
 
@@ -101,7 +101,10 @@ export default function ChatScreen() {
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   const currentModel: ModelInfo | undefined = defaultModel ?? models[0];
-  const modelLabel = currentModel ? shortModelName(currentModel) : 'Wybierz model';
+  // While the model list is still loading (e.g. right after returning to the app) fall back to
+  // the persisted model key instead of showing a misleading "Wybierz model" in the header.
+  const persistedModelLabel = settings.modelKey ? settings.modelKey.slice(settings.modelKey.indexOf('/') + 1) : '';
+  const modelLabel = currentModel ? shortModelName(currentModel) : persistedModelLabel || 'Wybierz model';
   const configuredProviders = useMemo(() => new Set(credentials.map((c) => c.integrationID)), [credentials]);
   const streaming = state.streaming;
   const messages = state.messages;
@@ -326,8 +329,9 @@ export default function ChatScreen() {
     />
   );
 
+  // Android 16 is edge-to-edge: the window no longer resizes for the IME, so pad by the real keyboard height.
   return (
-    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={[styles.root, { paddingBottom: keyboardHeight }]}>
       <View style={[styles.top, { paddingTop: insets.top + 4 }]}>
         <View style={styles.header}>
           <CircleButton icon={ArrowLeft} accessibilityLabel="Wróć do rozmów" variant="ghost" onPress={() => router.back()} />
@@ -381,6 +385,7 @@ export default function ChatScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           onContentSizeChange={() => scrollToEnd(false)}
+          onLayout={() => scrollToEnd(false)}
           ListHeaderComponent={
             !adapter ? (
               <Card style={{ marginBottom: space.md }}>
@@ -565,7 +570,7 @@ export default function ChatScreen() {
         </View>
         <View style={{ height: space.sm }} />
       </Sheet>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
