@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+
+minimumReleaseAgeExclude:
+  - '@opencode/client@2.7.0'
+  - '@opencode/protocol@2.7.0'
+  - '@opencode/schema@2.7.0'
+
+nodeLinker: hoisted

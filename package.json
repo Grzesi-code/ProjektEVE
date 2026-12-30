@@ -1,0 +1,19 @@
+{
+  "name": "eve",
+  "version": "0.1.0-alpha.2",
+  "private": true,
+  "license": "MIT",
+  "description": "EVE — open-source (MIT) daily AI assistant for Android. OpenCode runs locally on the phone; no EVE hosting, no accounts, no telemetry.",
+  "packageManager": "pnpm@12.31.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "check:mcp": "node scripts/check-mcp-independence.mjs",
+    "check": "node scripts/check-mcp-independence.mjs",
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "android": "pnpm --filter @eve/mobile android",
+    "android:apk": "pnpm --filter @eve/mobile android:apk"
+  }
+}
