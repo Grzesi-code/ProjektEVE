@@ -4,7 +4,6 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import * as LocalAuthentication from 'expo-local-authentication';
-import * as FileSystem from 'expo-file-system/legacy';
 import {
   ArrowLeftRight,
   Brain,
@@ -48,6 +47,7 @@ import { Field } from '@/components/Field';
 import { ModelPickerSheet } from '@/components/ModelPickerSheet';
 import { useConfirm } from '@/components/ConfirmProvider';
 import { useApp } from '@/state/AppProvider';
+import { exportConversationsToJson } from '@/utils/exportConversations';
 
 const APP_VERSION = Constants.expoConfig?.version ?? '0.1.0';
 const SOURCE_URL = 'https://github.com/Grzesi-code/ProjektEVE';
@@ -186,43 +186,18 @@ export default function SettingsScreen() {
     if (!adapter || exportBusy) return;
     setExportBusy(true);
     try {
-      const sessions = await adapter.listSessions();
-      const payload = {
-        exportedAt: new Date().toISOString(),
-        app: 'EVE',
+      const result = await exportConversationsToJson({
+        adapter,
         version: APP_VERSION,
-        conversations: [] as Array<Record<string, unknown>>,
-      };
-      for (const s of sessions) {
-        const messages = await adapter.getMessages(s.id);
-        payload.conversations.push({
-          id: s.id,
-          title: s.title,
-          createdAt: s.createdAt,
-          updatedAt: s.updatedAt,
-          favorite: s.favorite || Boolean(settings.localMeta[s.id]?.favorite),
-          messages: messages.map((m) => ({
-            id: m.id,
-            role: m.role,
-            createdAt: m.createdAt,
-            status: m.status,
-            model: m.model,
-            parts: m.parts,
-          })),
-        });
-      }
-      const json = JSON.stringify(payload, null, 2);
-      const filename = `eve-eksport-${new Date().toISOString().slice(0, 10)}.json`;
-      const perm = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
-      if (!perm.granted) {
+        localMeta: settings.localMeta,
+      });
+      if (!result) {
         showNotice('Nie wybrano folderu — eksport anulowany.');
         return;
       }
-      const fileUri = await FileSystem.StorageAccessFramework.createFileAsync(perm.directoryUri, filename, 'application/json');
-      await FileSystem.writeAsStringAsync(fileUri, json, { encoding: FileSystem.EncodingType.UTF8 });
       confirm({
         title: 'Wyeksportowano',
-        message: `Zapisano ${payload.conversations.length} rozmów do pliku ${filename}.`,
+        message: `Zapisano ${result.count} rozmów do pliku ${result.filename}.`,
         icon: 'info',
         cancelLabel: null,
         confirmLabel: 'Gotowe',

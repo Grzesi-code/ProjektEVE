@@ -1,6 +1,6 @@
 # EVE
 
-**Status: `0.4.0` — silnik lokalny + czat + BYOK + pamięć i persona + panel danych**
+**Status: `0.5.0` — silnik lokalny + czat + BYOK + pamięć i persona + panel danych z historią czatów**
 
 EVE to **otwartoźródłowa (MIT) aplikacja-asystent AI na telefon** — działa jak ChatGPT /
 Gemini, ale zamiast serwerów OpenAI rozmawia z **Twoim własnym OpenCode**, który działa
@@ -27,7 +27,7 @@ z laptopem.
 - **Tylko Android.** iOS nie jest wspierany.
 - **MIT.** Kod, buildy, APK — na GitHubie; bez „open core”.
 
-## Co działa w `0.4.0`
+## Co działa w `0.5.0`
 
 - **Wbudowany silnik** — OpenCode 2.7.0 (natywna binarka aarch64, Bionic, bez Linuksa)
   uruchamiany jako usługa pierwszoplanowa Androida i nasłuchujący wyłącznie na `127.0.0.1`
@@ -50,6 +50,9 @@ z laptopem.
   łącznie z APK i bibliotekami natywnymi oraz rozbicie na historię czatów, cache, modele, silnik,
   logi, klucze providerów, pamięć EVE i dane aplikacji. Każda kategoria ma podgląd plików
   z rozmiarami i bezpieczne czyszczenie (cache, modele, logi, rozmowy, klucze).
+- **Historia czatów w panelu** — rozmiar bazy, liczba rozmów i wiadomości, lista rozmów z datą
+  i liczbą wiadomości, eksport wszystkich rozmów do JSON oraz usuwanie pojedynczych rozmów lub
+  całej historii (z odzyskaniem miejsca bazy).
 - **Ustawienia** — status silnika (restart / stop), domyślny model, klucze, odświeżanie listy
   modeli, eksport rozmów do JSON, usuwanie wszystkich rozmów, pamięć i persona, dane urządzenia,
   rozmiar czcionki, blokada biometryczna, informacje o aplikacji.

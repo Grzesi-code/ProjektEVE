@@ -1,13 +1,15 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Constants from 'expo-constants';
 import {
   Archive,
   Box,
   Brain,
   Cpu,
   Database,
+  Download,
   HardDrive,
   KeyRound,
   RefreshCw,
@@ -30,8 +32,11 @@ import {
 } from '@eve/ui';
 import {
   buildStorageBreakdown,
+  conversationsLabel,
   formatBytes,
+  messagesLabel,
   profileHasContent,
+  type ConversationSummary,
   type StorageBreakdown,
   type StorageCategoryId,
   type StorageCategorySummary,
@@ -44,9 +49,12 @@ import {
   getStorageSnapshot,
   type NativeStorageSnapshot,
 } from '@eve/runtime';
-import type { CredentialInfo } from '@eve/opencode-adapter';
+import { describeError, type CredentialInfo } from '@eve/opencode-adapter';
 import { useConfirm } from '@/components/ConfirmProvider';
 import { useApp } from '@/state/AppProvider';
+import { exportConversationsToJson } from '@/utils/exportConversations';
+
+const APP_VERSION = Constants.expoConfig?.version ?? '0.1.0';
 
 type CategoryMeta = { title: string; subtitle: string; icon: LucideIcon };
 
@@ -107,6 +115,20 @@ function providerLabel(c: CredentialInfo, names: Record<string, string>): string
   return names[c.integrationID] ?? c.integrationID;
 }
 
+function formatChatDate(timestamp: number): string {
+  if (!timestamp) return 'brak daty';
+  try {
+    return new Date(timestamp).toLocaleString('pl-PL', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return 'brak daty';
+  }
+}
+
 export default function StorageScreen() {
   const router = useRouter();
   const confirm = useConfirm();
@@ -133,6 +155,11 @@ export default function StorageScreen() {
   const [scanning, setScanning] = useState(true);
   const [selected, setSelected] = useState<StorageCategoryId | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [sessions, setSessions] = useState<ConversationSummary[] | null>(null);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [sessionsError, setSessionsError] = useState<string | null>(null);
+  const [messageCounts, setMessageCounts] = useState<Record<string, number> | null>(null);
+  const [countsLoading, setCountsLoading] = useState(false);
 
   const refresh = useCallback(() => {
     setScanning(true);
@@ -145,12 +172,69 @@ export default function StorageScreen() {
     }
   }, [showNotice]);
 
+  /** Conversation list for the history section (needs the engine; count only comes from the engine). */
+  const loadSessions = useCallback(async () => {
+    if (!adapter) {
+      setSessions(null);
+      setSessionsError(null);
+      setSessionsLoading(false);
+      return;
+    }
+    setSessionsLoading(true);
+    setSessionsError(null);
+    try {
+      setSessions(await adapter.listSessions());
+    } catch (err) {
+      setSessions(null);
+      setSessionsError(describeError(err));
+    } finally {
+      setSessionsLoading(false);
+    }
+  }, [adapter]);
+
   // Rescan whenever the screen gains focus (or the conversation list changed).
   useFocusEffect(
     useCallback(() => {
       refresh();
-    }, [refresh, sessionsVersion]),
+      void loadSessions();
+    }, [refresh, loadSessions, sessionsVersion]),
   );
+
+  // Message counts are only fetched while the history sheet is open (one local call per chat).
+  useEffect(() => {
+    if (selected !== 'history' || !adapter || !sessions) {
+      setMessageCounts(null);
+      setCountsLoading(false);
+      return;
+    }
+    if (sessions.length === 0) {
+      setMessageCounts({});
+      setCountsLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setCountsLoading(true);
+    void (async () => {
+      try {
+        const entries = await Promise.all(
+          sessions.map(async (s) => [s.id, (await adapter.getMessages(s.id)).length] as const),
+        );
+        if (!cancelled) setMessageCounts(Object.fromEntries(entries));
+      } catch {
+        if (!cancelled) setMessageCounts(null);
+      } finally {
+        if (!cancelled) setCountsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selected, adapter, sessions]);
+
+  const totalMessages = useMemo(() => {
+    if (!sessions || !messageCounts) return null;
+    return sessions.reduce((sum, s) => sum + (messageCounts[s.id] ?? 0), 0);
+  }, [sessions, messageCounts]);
 
   const breakdown: StorageBreakdown | null = useMemo(
     () =>
@@ -254,6 +338,81 @@ export default function StorageScreen() {
     updateSettings,
   ]);
 
+  const onDeleteOneChat = useCallback(
+    (session: ConversationSummary) => {
+      if (!adapter || busy || engineBusy) return;
+      const title = settings.localMeta[session.id]?.customTitle?.trim() || session.title || 'Rozmowa bez tytułu';
+      confirm({
+        title: 'Usunąć rozmowę?',
+        message: `Rozmowa „${title}” i cała jej historia zostaną trwale usunięte z silnika na telefonie.`,
+        confirmLabel: 'Usuń rozmowę',
+        destructive: true,
+        onConfirm: () => {
+          setBusy('history-one');
+          void (async () => {
+            try {
+              await adapter.deleteSession(session.id);
+              if (settings.localMeta[session.id]) {
+                updateSettings({
+                  localMeta: { ...settings.localMeta, [session.id]: { favorite: false, customTitle: '' } },
+                });
+              }
+              clearSessionMemory(session.id);
+              setSessions((prev) => (prev ? prev.filter((s) => s.id !== session.id) : prev));
+              bumpSessions();
+              refresh();
+              showNotice('Usunięto rozmowę.');
+            } catch (err) {
+              showNotice(describeError(err));
+            } finally {
+              setBusy(null);
+            }
+          })();
+        },
+      });
+    },
+    [
+      adapter,
+      busy,
+      bumpSessions,
+      clearSessionMemory,
+      confirm,
+      engineBusy,
+      refresh,
+      settings.localMeta,
+      showNotice,
+      updateSettings,
+    ],
+  );
+
+  const onExportChats = useCallback(async () => {
+    if (!adapter || busy || engineBusy || !sessions || sessions.length === 0) return;
+    setBusy('export');
+    try {
+      const result = await exportConversationsToJson({
+        adapter,
+        version: APP_VERSION,
+        localMeta: settings.localMeta,
+      });
+      if (!result) {
+        showNotice('Nie wybrano folderu — eksport anulowany.');
+        return;
+      }
+      const countLabel = result.count === 1 ? '1 rozmowę' : conversationsLabel(result.count);
+      confirm({
+        title: 'Wyeksportowano',
+        message: `Zapisano ${countLabel} do pliku ${result.filename}.`,
+        icon: 'info',
+        cancelLabel: null,
+        confirmLabel: 'Gotowe',
+      });
+    } catch (err) {
+      showNotice(describeError(err));
+    } finally {
+      setBusy(null);
+    }
+  }, [adapter, busy, confirm, engineBusy, sessions, settings.localMeta, showNotice]);
+
   const onDeleteAllKeys = useCallback(() => {
     if (!adapter || credentials.length === 0 || busy) return;
     confirm({
@@ -330,7 +489,10 @@ export default function StorageScreen() {
           variant="ghost"
           size={42}
           iconSize={19}
-          onPress={refresh}
+          onPress={() => {
+            refresh();
+            void loadSessions();
+          }}
           disabled={scanning}
         />
       </View>
@@ -382,7 +544,13 @@ export default function StorageScreen() {
                       <ListRow
                         icon={meta.icon}
                         title={meta.title}
-                        subtitle={meta.subtitle}
+                        subtitle={
+                          cat.id === 'history' && sessions
+                            ? `${conversationsLabel(sessions.length)} · baza silnika`
+                            : cat.id === 'history' && sessionsLoading
+                              ? 'liczę rozmowy…'
+                              : meta.subtitle
+                        }
                         value={formatBytes(cat.bytes)}
                         onPress={() => setSelected(cat.id)}
                       />
@@ -480,18 +648,110 @@ export default function StorageScreen() {
                   </View>
                 )}
               </>
+            ) : selected === 'history' ? (
+              <>
+                <View style={styles.memPills}>
+                  <Pill label={formatBytes(selectedCat.bytes)} size="sm" icon={Database} />
+                  <Pill
+                    label={sessions ? conversationsLabel(sessions.length) : sessionsLoading ? 'liczę rozmowy…' : '— rozmów'}
+                    size="sm"
+                  />
+                  <Pill
+                    label={
+                      totalMessages !== null
+                        ? messagesLabel(totalMessages)
+                        : countsLoading
+                          ? 'liczę wiadomości…'
+                          : '— wiadomości'
+                    }
+                    size="sm"
+                  />
+                </View>
+                {sessionsError ? (
+                  <AppText variant="caption" color={colors.accentText} style={{ marginTop: space.sm }}>
+                    {sessionsError}
+                  </AppText>
+                ) : null}
+                {!adapter ? (
+                  <AppText variant="caption" color={colors.textMuted} style={{ marginTop: space.sm }}>
+                    Silnik jest zatrzymany — liczba rozmów i eksport są niedostępne. Możesz nadal usunąć całą historię.
+                  </AppText>
+                ) : null}
+                {sessions && sessions.length === 0 ? (
+                  <View style={styles.emptyBox}>
+                    <AppText variant="callout" color={colors.textMuted}>
+                      Brak rozmów — historia jest pusta.
+                    </AppText>
+                  </View>
+                ) : null}
+                {sessions && sessions.length > 0 ? (
+                  <View style={styles.keyList}>
+                    {sessions.map((s, index) => {
+                      const title = settings.localMeta[s.id]?.customTitle?.trim() || s.title || 'Rozmowa bez tytułu';
+                      const count = messageCounts?.[s.id];
+                      return (
+                        <View key={s.id}>
+                          {index > 0 ? <Divider inset={0} /> : null}
+                          <View style={styles.keyRow}>
+                            <View style={{ flex: 1, minWidth: 0 }}>
+                              <AppText variant="body" weight="medium" numberOfLines={1}>
+                                {title}
+                              </AppText>
+                              <AppText
+                                variant="mono"
+                                color={colors.textFaint}
+                                numberOfLines={1}
+                                style={{ fontSize: 11, lineHeight: 16, marginTop: 2 }}
+                              >
+                                {formatChatDate(s.updatedAt)}
+                                {count !== undefined ? ` · ${messagesLabel(count)}` : ''}
+                              </AppText>
+                            </View>
+                            <CircleButton
+                              icon={Trash2}
+                              accessibilityLabel={`Usuń rozmowę ${title}`}
+                              variant="ghost"
+                              size={36}
+                              iconSize={16}
+                              onPress={() => onDeleteOneChat(s)}
+                              disabled={busy !== null || engineBusy}
+                            />
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+                ) : null}
+                {selectedCat.files.length > 0 ? (
+                  <>
+                    <AppText variant="label" color={colors.textMuted} uppercase style={{ marginTop: space.lg }}>
+                      Pliki bazy
+                    </AppText>
+                    <View style={styles.fileList}>
+                      {selectedCat.files.map((f) => (
+                        <View key={f.path} style={styles.fileRow}>
+                          <AppText variant="mono" color={colors.textMuted} numberOfLines={2} style={styles.filePath}>
+                            {displayPath(f.path)}
+                          </AppText>
+                          <AppText variant="mono" color={colors.text} style={styles.fileSize}>
+                            {formatBytes(f.bytes)}
+                          </AppText>
+                        </View>
+                      ))}
+                    </View>
+                  </>
+                ) : null}
+              </>
             ) : selectedCat.files.length === 0 ? (
               <View style={styles.emptyBox}>
                 <AppText variant="callout" color={colors.textMuted}>
-                  {selected === 'history'
-                    ? 'Brak plików historii — nie masz jeszcze zapisanych rozmów albo silnik trzyma je w pamięci.'
-                    : selected === 'models'
-                      ? 'Brak pobranych modeli w cache. EVE korzysta z modeli providerów przez internet.'
-                      : selected === 'cache'
-                        ? 'Cache jest pusty.'
-                        : selected === 'logs'
-                          ? 'Brak logów silnika.'
-                          : 'Brak plików w tej kategorii.'}
+                  {selected === 'models'
+                    ? 'Brak pobranych modeli w cache. EVE korzysta z modeli providerów przez internet.'
+                    : selected === 'cache'
+                      ? 'Cache jest pusty.'
+                      : selected === 'logs'
+                        ? 'Brak logów silnika.'
+                        : 'Brak plików w tej kategorii.'}
                 </AppText>
               </View>
             ) : (
@@ -584,9 +844,20 @@ export default function StorageScreen() {
               {selected === 'history' ? (
                 <>
                   <AppText variant="caption" color={colors.textMuted}>
-                    Rozmowy są przechowywane w bazie silnika. Usunięcie wszystkich rozmów czyści też ich pamięć krótkotrwałą oraz pliki bazy (silnik restartuje się przy tym, żeby odzyskać miejsce); pamięć długotrwała i klucze zostają.
+                    Eksport zapisuje wszystkie rozmowy z wiadomościami do pliku JSON w wybranym folderze. Usunięcie wszystkich rozmów czyści też ich pamięć krótkotrwałą oraz pliki bazy (silnik restartuje się przy tym, żeby odzyskać miejsce); pamięć długotrwała i klucze zostają.
                   </AppText>
                   <Pill
+                    icon={Download}
+                    label={busy === 'export' ? 'Eksportuję…' : 'Eksportuj wszystkie rozmowy'}
+                    size="lg"
+                    tone="outline"
+                    fullWidth
+                    disabled={!adapter || busy !== null || engineBusy || !sessions || sessions.length === 0}
+                    onPress={() => void onExportChats()}
+                    style={{ marginTop: space.md }}
+                  />
+                  <Pill
+                    icon={Trash2}
                     label={busy === 'history' ? 'Usuwam i restartuję silnik…' : 'Usuń wszystkie rozmowy'}
                     size="lg"
                     selected
@@ -597,7 +868,7 @@ export default function StorageScreen() {
                       setSelected(null);
                       onDeleteAllChats();
                     }}
-                    style={{ marginTop: space.md }}
+                    style={{ marginTop: space.sm }}
                   />
                   {!engineRunning ? (
                     <AppText variant="caption" color={colors.textFaint} style={{ marginTop: space.sm }}>

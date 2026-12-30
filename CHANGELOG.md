@@ -8,6 +8,27 @@ Wersjonowanie od `0.2.0`: **SemVer 2.0.0 (`X.Y.Z`)** — `MAJOR` zostaje `0` do 
 poprawki błędów. Przykłady: `0.2.0` (nowe funkcje) → `0.2.1` (poprawka) → `0.3.0` (kolejny
 duży update). Szczegóły w `docs/VERSIONING.md`.
 
+## [0.5.0] - 2026-12-30
+
+Historia czatów w panelu danych: rozmiar, liczba rozmów i wiadomości, eksport oraz usuwanie.
+
+### Added
+- **Historia czatów w panelu danych** (Dane → Historia czatów): rozmiar bazy, liczba rozmów
+  (także przy pozycji na liście kategorii), łączna liczba wiadomości oraz lista rozmów z datą
+  ostatniej zmiany i liczbą wiadomości. Lista plików bazy (`opencode*.db`, `-wal`, `-shm`) nadal
+  jest widoczna pod listą rozmów.
+- **Eksport wszystkich rozmów z panelu** — ten sam plik JSON co w Ustawieniach, zapisywany przez
+  systemowe okno wyboru folderu (SAF); przycisk jest nieaktywny, gdy nie ma rozmów albo silnik
+  jest zatrzymany.
+- **Usuwanie pojedynczej rozmowy** z listy w panelu (z potwierdzeniem EVE); czyści jej pamięć
+  krótkotrwałą i metadane, a „Usuń wszystkie rozmowy” nadal zwalnia też pliki bazy i restartuje silnik.
+- **`@eve/core`**: moduł `export.ts` (budowa payloadu eksportu, nazwa pliku, polskie odmiany
+  „rozmowa/rozmowy/rozmów” i „wiadomość/wiadomości”) + testy jednostkowe; wspólny helper
+  `exportConversationsToJson` używany teraz przez Ustawienia i panel danych.
+
+### Changed
+- Wersja `0.5.0` (nowe funkcje; `versionCode` 5).
+
 ## [0.4.0] - 2026-12-30
 
 Panel danych: ile EVE zajmuje na telefonie i co dokładnie trzyma — z podglądem plików i czyszczeniem.
@@ -205,7 +226,8 @@ Pierwsze wydanie: plan i research, jeszcze bez kodu aplikacji.
 - *(historia tego samego dnia)* przejście przez kierunek „EVE Cloud” (odrzucony —
   użytkownik nie chce nic hostować) do kierunku finalnego: lokalny OpenCode na Androidzie.
 
-[Unreleased]: https://github.com/Grzesi-code/ProjektEVE/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Grzesi-code/ProjektEVE/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/Grzesi-code/ProjektEVE/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Grzesi-code/ProjektEVE/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Grzesi-code/ProjektEVE/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Grzesi-code/ProjektEVE/releases/tag/v0.2.0
