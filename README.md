@@ -26,7 +26,7 @@ EVE  →  OpenCode na telefonie  →  model (Twój klucz)  →  odpowiedź
 |---|---|
 | 💬 **Czat** | streaming, markdown, „myślenie”, karty narzędzi, ponawianie, zmiana modelu |
 | 🔎 **Tryby** | Sieć (websearch/webfetch), Myślenie, Deep Research — osobno dla każdej rozmowy |
-| 📎 **Załączniki** | zdjęcia, pliki do 10 MB, lokalizacja GPS albo miejsce wybrane na mapie |
+| 📎 **Załączniki** | zdjęcia i pliki do 600 MB (maks. 30 na wiadomość; powyżej 50 MB pytamy przed wysłaniem), lokalizacja GPS albo miejsce z mapy |
 | 🗺️ **Mapa** | piny zapisane lokalnie, OpenStreetMap, bez klucza API |
 | 🧠 **Pamięć** | profil, fakty, streszczenia rozmów — w prywatnym katalogu aplikacji |
 | 🔑 **BYOK** | OpenAI, Anthropic, Google, OpenRouter, OpenCode Zen, NVIDIA NIM |

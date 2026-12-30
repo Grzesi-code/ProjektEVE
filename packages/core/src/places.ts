@@ -23,7 +23,8 @@ export type PlaceInput = {
   sessionID?: string;
 };
 
-export const MAX_PLACES = 200;
+/** Pins are tiny local records; the cap only protects against an runaway import. */
+export const MAX_PLACES = 2000;
 const MAX_NAME = 80;
 const MAX_NOTE = 400;
 

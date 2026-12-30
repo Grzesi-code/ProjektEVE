@@ -76,9 +76,18 @@ import { useConfirm } from '@/components/ConfirmProvider';
 import { useApp } from '@/state/AppProvider';
 import { useChat } from '@/state/useChat';
 
-const MAX_ATTACHMENTS = 4;
-/** Inline (base64) files sent to the model must stay reasonably small. */
-const MAX_FILE_BYTES = 10 * 1024 * 1024;
+/**
+ * Attachment caps. Deliberately generous: EVE has no server, so the only real limits are the
+ * phone's memory and what the chosen provider accepts.
+ */
+const MAX_ATTACHMENTS = 30;
+/** Hard cap per file — anything above this is refused outright. */
+const MAX_FILE_BYTES = 600 * 1024 * 1024;
+/**
+ * Above this size a file is NOT base64-encoded into the message (that would blow up JS memory);
+ * it travels to the model as a file path instead, and the user is warned before sending.
+ */
+const LARGE_FILE_BYTES = 50 * 1024 * 1024;
 const LOCATION_MIME = 'application/vnd.eve.location';
 
 function newAttachmentID(): string {
@@ -396,23 +405,31 @@ export default function ChatScreen() {
       });
       if (result.canceled) return;
       const next: Attachment[] = [];
+      const large: Attachment[] = [];
       let skippedSize = 0;
       let skippedRead = 0;
       for (const asset of result.assets.slice(0, remaining)) {
-        if (asset.size !== undefined && asset.size > MAX_FILE_BYTES) {
-          skippedSize++;
-          continue;
-        }
-        let base64: string | undefined;
         let size = asset.size;
         try {
           const file = new FsFile(asset.uri);
           if (size === undefined) size = file.size ?? undefined;
-          if (size !== undefined && size > MAX_FILE_BYTES) {
-            skippedSize++;
-            continue;
-          }
-          base64 = await file.base64();
+        } catch {
+          // size unknown; the read below decides
+        }
+        if (size !== undefined && size > MAX_FILE_BYTES) {
+          skippedSize++;
+          continue;
+        }
+        const mime = guessMime(asset.name, asset.mimeType);
+        const isImage = mime.startsWith('image/');
+        // Very large files are never base64-encoded (memory): they travel as a file path.
+        if (size !== undefined && size > LARGE_FILE_BYTES) {
+          large.push({ id: newAttachmentID(), kind: isImage ? 'image' : 'file', uri: asset.uri, mime, name: asset.name, size });
+          continue;
+        }
+        let base64: string | undefined;
+        try {
+          base64 = await new FsFile(asset.uri).base64();
         } catch {
           base64 = undefined;
         }
@@ -420,8 +437,6 @@ export default function ChatScreen() {
           skippedRead++;
           continue;
         }
-        const mime = guessMime(asset.name, asset.mimeType);
-        const isImage = mime.startsWith('image/');
         next.push({
           id: newAttachmentID(),
           kind: isImage ? 'image' : 'file',
@@ -432,11 +447,22 @@ export default function ChatScreen() {
           size,
         });
       }
-      if (skippedSize > 0) showNotice(`Pominięto ${skippedSize} plik(i) większe niż 10 MB.`);
+      if (skippedSize > 0) showNotice(`Pominięto ${skippedSize} plik(i) większe niż 600 MB.`);
       else if (skippedRead > 0) showNotice('Nie udało się odczytać wybranego pliku.');
-      if (next.length === 0) return;
-      setAttachments((prev) => [...prev, ...next].slice(0, MAX_ATTACHMENTS));
-      setAttachSheet(false);
+      if (next.length > 0) {
+        setAttachments((prev) => [...prev, ...next].slice(0, MAX_ATTACHMENTS));
+        setAttachSheet(false);
+      }
+      if (large.length > 0) {
+        const total = large.reduce((sum, a) => sum + (a.size ?? 0), 0);
+        setAttachSheet(false);
+        confirm({
+          title: 'Pliki są bardzo duże',
+          message: `Wybrane pliki ważą ${formatBytes(total)} (powyżej 50 MB). Nie są wklejane do wiadomości — trafią do modelu jako ścieżka pliku i provider może ich nie przyjąć. Wysłać mimo to?`,
+          confirmLabel: 'Wyślij mimo to',
+          onConfirm: () => setAttachments((prev) => [...prev, ...large].slice(0, MAX_ATTACHMENTS)),
+        });
+      }
     } catch (err) {
       showNotice(err instanceof Error ? err.message : 'Nie udało się wybrać pliku.');
     }
@@ -847,7 +873,7 @@ export default function ChatScreen() {
           />
         </View>
         <AppText variant="caption" color={colors.textMuted} style={{ marginTop: space.md }}>
-          Zdjęcia, pliki (do 10 MB) i lokalizacja są wysyłane tylko do wybranego przez Ciebie providera modelu. EVE nie przechowuje ich na swoich serwerach — bo ich nie ma.
+          Zdjęcia, pliki (do 600 MB; powyżej 50 MB pytamy przed wysłaniem) i lokalizacja lecą tylko do wybranego przez Ciebie providera modelu. EVE nie przechowuje ich na swoich serwerach — bo ich nie ma.
         </AppText>
       </Sheet>
 

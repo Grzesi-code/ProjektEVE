@@ -134,7 +134,8 @@ export function createOpenCodeAdapter(options: TransportOptions) {
     /* ---------------- conversations ---------------- */
 
     async listSessions(): Promise<ConversationSummary[]> {
-      const res = await client.session.list({ limit: 100 });
+      // Generous cap: the history panel and the JSON export must see the whole local archive.
+      const res = await client.session.list({ limit: 500 });
       return mapSessions((res.data ?? []) as unknown as ApiSession[]);
     },
 
@@ -203,13 +204,16 @@ export function createOpenCodeAdapter(options: TransportOptions) {
           model: toApiModelRef(input.model),
         });
       }
-      // Images and documents travel as inline data; shared locations are turned into prompt text
-      // by the caller (useChat) and never reach this list.
+      // Images and documents travel as inline data; very large files (no `data`) travel as a
+      // file path so the engine reads them from disk instead of the message payload.
+      // Shared locations are turned into prompt text by the caller (useChat) and never get here.
       const files = (input.attachments ?? [])
         .filter((a: Attachment) => a.kind !== 'location')
         .map((a: Attachment) => ({
           uri: a.data ? `data:${a.mime};base64,${a.data}` : a.uri,
-          source: { type: 'inline' as const },
+          source: a.data
+            ? ({ type: 'inline' as const })
+            : ({ type: 'uri' as const, uri: a.uri }),
           name: a.name ?? (a.kind === 'file' ? 'plik' : 'zdjecie'),
         }));
       const res = await client.session.prompt({

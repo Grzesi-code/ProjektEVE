@@ -8,6 +8,19 @@ Wersjonowanie od `0.2.0`: **SemVer 2.0.0 (`X.Y.Z`)** — `MAJOR` zostaje `0` do 
 poprawki błędów. Przykłady: `0.2.0` (nowe funkcje) → `0.2.1` (poprawka) → `0.3.0` (kolejny
 duży update). Szczegóły w `docs/VERSIONING.md`.
 
+## [0.6.4] - 2026-12-30
+
+Hotfix limitów: ZERO sztucznych barier przy załącznikach i plikach.
+
+### Changed
+- **Załączniki: maks. 30 na wiadomość** (było 4) — zdjęcia, pliki i lokalizacje liczone razem.
+- **Plik: do 600 MB** (było 10 MB). Pliki powyżej 50 MB nie są więcej base64-kodowane do
+  wiadomości (zabiłoby pamięć JS) — lecą do modelu jako **ścieżka pliku**
+  (`source: {type:'uri'}`), a przed wysłaniem EVE **pyta o potwierdzenie** z łączną wagą
+  („Pliki są bardzo duże … Wysłać mimo to?”).
+- **Piny na mapie: do 2000** (było 200).
+- **Historia rozmów: do 500 sesji** w panelu/eksportie (było 100).
+
 ## [0.6.3] - 2026-12-30
 
 Pierwsze wydanie **podpisane kluczem release** (APK z GitHuba instaluje się normalnie, bez
