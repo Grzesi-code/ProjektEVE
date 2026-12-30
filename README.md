@@ -78,7 +78,13 @@ Arkusz marki, kolory, typografia i pliki SVG/PNG: [`brand/readme.md`](brand/read
   <img src="brand/png/eve-monochrome-1024.png" width="88" alt="monochrom" />
 </p>
 
-## Historia zmian
+## Wydania
+
+Każde wydanie na [Releases](https://github.com/Grzesi-code/ProjektEVE/releases) ma:
+
+- `EVE-<wersja>-arm64.apk` — APK podpisany kluczem release EVE (weryfikacja odcisku palca
+  w [`SECURITY.md`](SECURITY.md)),
+- `EVE-<wersja>-brand.zip` — grafiki marki (ikona, znak, monochrom, logo, baner, arkusz; PNG + SVG).
 
 [`CHANGELOG.md`](CHANGELOG.md) — SemVer (`X.Y.Z`), bez sufiksów, nigdy nie nadpisujemy wydanej wersji.
 

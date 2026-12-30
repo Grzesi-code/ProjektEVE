@@ -36,6 +36,23 @@ wpisem w CHANGELOG-u.
 
 ## Podpis release
 
-Wydania `0.x` są podpisywane kluczem debugowym (stąd apk z GitHuba wymaga zgody na instalację z
-nieznanych źródeł). Zanim trafię do F-Droid i do stabilnych wersji `1.x`, wydam osobny keystore
-i opublikuję jego odcisk palca w tej sekcji.
+Od `0.6.3` APK-i z GitHuba są podpisywane **własnym kluczem release EVE** (PKCS12, RSA 4096,
+alias `eve-release`, ważność do 22.12.2056). Odcisk do weryfikacji pobranego pliku:
+
+```text
+SHA-256: A0:2B:F2:E7:0C:4A:88:7E:78:E2:CB:F0:82:16:72:9F:EB:B5:84:F2:D6:FE:09:C5:6D:AD:2F:F3:82:61:49:21
+SHA-1:   E3:E8:0C:C4:4A:23:AE:DD:10:2F:AE:1B:D4:7E:4F:05:49:A0:8C:CA
+```
+
+Weryfikacja na komputerze:
+
+```bash
+apksigner verify --print-certs EVE-0.6.3-arm64.apk
+```
+
+Keystore i hasła nie trafiły do repozytorium (`.gitignore`: `*.keystore`, `keystore/`,
+`keystore.properties`). Instalacja nad wersją `0.6.x` podpisaną kluczem debug nie przejdzie —
+ najpierw zrób eksport rozmów i odinstaluj starą aplikację.
+
+Zanim trafię do F-Droid i do stabilnych wersji `1.x`, może potrzebny będzie osobny keystore
+ pod reproducibility (F-Droid wymaga odtwarzalnych buildów) — wtedy opublikuję nowy odcisk tutaj.
