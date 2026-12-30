@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Plus, Settings2, Star, Pencil, Trash2 } from 'lucide-react-native';
@@ -17,6 +17,7 @@ import {
 } from '@eve/ui';
 import { filterConversations, formatRelativeTime, shortModelName, type ConversationSummary } from '@eve/core';
 import { Field, SearchField } from '@/components/Field';
+import { useConfirm } from '@/components/ConfirmProvider';
 import { useApp } from '@/state/AppProvider';
 import { useConversations } from '@/state/useConversations';
 
@@ -30,6 +31,7 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
 
 export default function ConversationsScreen() {
   const router = useRouter();
+  const confirm = useConfirm();
   const insets = useSafeAreaInsets();
   const { engine, connection, adapter, showNotice, bumpSessions } = useApp();
   const { conversations, loading, error, refreshing, refresh, remove, rename, toggleFavorite } = useConversations();
@@ -92,18 +94,17 @@ export default function ConversationsScreen() {
 
   const onDelete = (c: ConversationSummary) => {
     closeMenu();
-    Alert.alert('Usunąć rozmowę?', `„${c.title}” zostanie trwale usunięta z silnika na telefonie.`, [
-      { text: 'Anuluj', style: 'cancel' },
-      {
-        text: 'Usuń',
-        style: 'destructive',
-        onPress: () => {
-          void remove(c.id).then((ok) => {
-            if (ok) showNotice('Usunięto rozmowę.');
-          });
-        },
+    confirm({
+      title: 'Usunąć rozmowę?',
+      message: `„${c.title}” zostanie trwale usunięta z silnika na telefonie.`,
+      confirmLabel: 'Usuń',
+      destructive: true,
+      onConfirm: () => {
+        void remove(c.id).then((ok) => {
+          if (ok) showNotice('Usunięto rozmowę.');
+        });
       },
-    ]);
+    });
   };
 
   const onToggleFavorite = (c: ConversationSummary) => {

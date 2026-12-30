@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
-  Alert,
   FlatList,
   Image,
   PanResponder,
@@ -18,6 +17,7 @@ import * as ImagePicker from 'expo-image-picker';
 import {
   ArrowLeft,
   ArrowUp,
+  Brain,
   Camera,
   Check,
   Copy,
@@ -61,6 +61,7 @@ import {
 } from '@eve/core';
 import { Field } from '@/components/Field';
 import { ModelPickerSheet } from '@/components/ModelPickerSheet';
+import { useConfirm } from '@/components/ConfirmProvider';
 import { useApp } from '@/state/AppProvider';
 import { useChat } from '@/state/useChat';
 
@@ -68,6 +69,7 @@ const MAX_ATTACHMENTS = 4;
 
 export default function ChatScreen() {
   const router = useRouter();
+  const confirm = useConfirm();
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardHeight();
   const params = useLocalSearchParams<{ id: string }>();
@@ -87,8 +89,10 @@ export default function ChatScreen() {
     showNotice,
     setLocalMeta,
     bumpSessions,
+    memory,
+    clearSessionMemory,
   } = useApp();
-  const { state, loading, send, stop, retry, reload } = useChat(sessionID);
+  const { state, loading, send, stop, retry, reload, memoryBusy, summarizeNow } = useChat(sessionID);
 
   const [title, setTitle] = useState('Rozmowa');
   const [favorite, setFavorite] = useState(false);
@@ -140,6 +144,7 @@ export default function ChatScreen() {
   const messages = state.messages;
   const lastMessage = messages[messages.length - 1];
   const hasText = text.trim().length > 0;
+  const sessionSummary = memory.sessions[sessionID]?.summary?.trim();
 
   // Load session meta (title + local favourite flag).
   useEffect(() => {
@@ -323,24 +328,24 @@ export default function ChatScreen() {
 
   const deleteConversation = () => {
     setMenuSheet(false);
-    Alert.alert('Usunąć rozmowę?', `„${title}” zostanie trwale usunięta z silnika na telefonie.`, [
-      { text: 'Anuluj', style: 'cancel' },
-      {
-        text: 'Usuń',
-        style: 'destructive',
-        onPress: () => {
-          if (!adapter) return;
-          adapter
-            .deleteSession(sessionID)
-            .then(() => {
-              bumpSessions();
-              showNotice('Usunięto rozmowę.');
-              router.back();
-            })
-            .catch((err) => showNotice(err instanceof Error ? err.message : 'Nie udało się usunąć rozmowy.'));
-        },
+    confirm({
+      title: 'Usunąć rozmowę?',
+      message: `„${title}” zostanie trwale usunięta z silnika na telefonie.`,
+      confirmLabel: 'Usuń',
+      destructive: true,
+      onConfirm: () => {
+        if (!adapter) return;
+        adapter
+          .deleteSession(sessionID)
+          .then(() => {
+            clearSessionMemory(sessionID);
+            bumpSessions();
+            showNotice('Usunięto rozmowę.');
+            router.back();
+          })
+          .catch((err) => showNotice(err instanceof Error ? err.message : 'Nie udało się usunąć rozmowy.'));
       },
-    ]);
+    });
   };
 
   const onSelectModel = (m: ModelInfo) => {
@@ -610,6 +615,45 @@ export default function ChatScreen() {
             </Pressable>
           }
         />
+        <View style={styles.memoryBlock}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+            <Brain size={16} color={colors.textMuted} strokeWidth={2} />
+            <AppText variant="label" color={colors.textMuted} uppercase>
+              Pamięć krótkotrwała
+            </AppText>
+          </View>
+          {sessionSummary ? (
+            <AppText variant="callout" color={colors.textMuted} numberOfLines={4} style={{ marginTop: space.sm }}>
+              {sessionSummary}
+            </AppText>
+          ) : (
+            <AppText variant="caption" color={colors.textFaint} style={{ marginTop: space.sm }}>
+              {memory.settings.enabled
+                ? 'Brak streszczenia. EVE streszcza starszą część rozmowy automatycznie po ok. 10 nowych wiadomościach.'
+                : 'Pamięć jest wyłączona w Ustawieniach → Pamięć i persona.'}
+            </AppText>
+          )}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md }}>
+            <Pill
+              icon={Brain}
+              label={memoryBusy ? 'Aktualizuję pamięć…' : 'Streść teraz'}
+              size="sm"
+              onPress={() => void summarizeNow()}
+              disabled={memoryBusy || !memory.settings.enabled}
+            />
+            {sessionSummary ? (
+              <Pill
+                label="Wyczyść streszczenie"
+                size="sm"
+                tone="outline"
+                onPress={() => {
+                  clearSessionMemory(sessionID);
+                  showNotice('Usunięto streszczenie rozmowy.');
+                }}
+              />
+            ) : null}
+          </View>
+        </View>
         <View style={{ gap: space.sm, marginTop: space.md }}>
           <AttachOption icon={Star} label={favorite ? 'Usuń z ulubionych' : 'Dodaj do ulubionych'} onPress={toggleFavorite} />
           <AttachOption icon={Trash2} label="Usuń rozmowę" tone="danger" onPress={deleteConversation} />
@@ -898,6 +942,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
 
+  memoryBlock: {
+    marginTop: space.md,
+    padding: space.md,
+    borderRadius: radius.cardSmall,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.stroke,
+  },
   composerWrap: { paddingHorizontal: space.md, paddingTop: space.xs, backgroundColor: colors.bg },
   composer: {
     backgroundColor: colors.surface,

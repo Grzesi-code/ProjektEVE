@@ -8,6 +8,41 @@ Wersjonowanie od `0.2.0`: **SemVer 2.0.0 (`X.Y.Z`)** — `MAJOR` zostaje `0` do 
 poprawki błędów. Przykłady: `0.2.0` (nowe funkcje) → `0.2.1` (poprawka) → `0.3.0` (kolejny
 duży update). Szczegóły w `docs/VERSIONING.md`.
 
+## [0.3.0] - 2026-12-30
+
+Pamięć EVE (profil/persona, fakty długotrwałe, streszczenia rozmów) i własne dialogi w stylu Nothing OS.
+
+### Added
+- **Pamięć i persona** (Ustawienia → Pamięć i persona): profil użytkownika (jak się zwracać, „o mnie”,
+  własna persona/instrukcje), pamięć długotrwała (fakty automatyczne i ręczne, przypinanie, usuwanie,
+  czyszczenie), pamięć krótkotrwała (streszczenia rozmów z podglądem i usuwaniem) oraz podgląd plików
+  `AGENTS.md` i `MEMORY.md`. Wszystko zapisane lokalnie w AsyncStorage; nic nie opuszcza telefonu.
+- **Pliki pamięci**: natywny moduł runtime zapisuje `AGENTS.md` (persona i profil) oraz `MEMORY.md`
+  (fakty i streszczenia) w `~/.config/opencode` silnika, atomowo i wyłącznie w prywatnym katalogu
+  aplikacji. Wyłączenie pamięci usuwa pliki.
+- **Pamięć w rozmowie**: adapter synchronizuje wpisy instrukcji sesji `eve.memory` i `eve.summary`
+  (OpenCode instruction entries), więc profil, fakty i streszczenie trafiają do kontekstu modelu bez
+  zaśmiecania historii czatu. Streszczenia i wyodrębnianie faktów działają w tle po zakończonej turze
+  (z użyciem wybranego modelu), mają przełączniki w Ustawieniach i awaryjne streszczenie ekstrakcyjne,
+  gdy wywołanie modelu się nie powiedzie. W menu rozmowy: „Streść teraz”, podgląd i czyszczenie streszczenia.
+- **`@eve/core`**: czysty moduł `memory.ts` (normalizacja stanu, render `AGENTS.md`/`MEMORY.md`, okna
+  streszczeń i ekstrakcji, parsowanie i scalanie faktów, prompt'y, fallback) + 20 testów jednostkowych.
+- **`ConfirmDialog` / `ConfirmProvider`** (`@eve/ui` + aplikacja): własne dialogi potwierdzeń w stylu
+  Nothing OS — czarna karta, okrągła ikona, pigułki, czerwony przycisk akcji destrukcyjnej.
+
+### Changed
+- Wersja `0.3.0` (nowe funkcje; `versionCode` 3).
+- Usunięcie rozmowy lub wszystkich rozmów czyści powiązane z nimi streszczenia pamięci krótkotrwałej.
+- Ekran ustawień: nowa sekcja PAMIĘĆ I PERSONA z liczbą faktów i streszczeń.
+
+### Fixed
+- Natywne okna `Alert` Androida (morsko-zielone przyciski i szare tło) zastąpione spójnym dialogiem EVE
+  we wszystkich miejscach: usuwanie rozmów i kluczy, zatrzymanie silnika, czyszczenie pamięci oraz
+  potwierdzenie eksportu.
+- Model w czacie nie próbuje już samodzielnie edytować `AGENTS.md`/`MEMORY.md` (osobna zasada w personie
+  i nagłówek pliku) — faktami i streszczeniami zarządza wyłącznie aplikacja EVE.
+- Awaryjne streszczenie ekstrakcyjne nie duplikuje treści przy rozmowach średniej długości.
+
 ## [0.2.0] - 2026-12-30
 
 Pierwsze wydanie bez `alpha`: silnik lokalny, czat, BYOK, gest cofania i poprawki z testów.
@@ -144,7 +179,8 @@ Pierwsze wydanie: plan i research, jeszcze bez kodu aplikacji.
 - *(historia tego samego dnia)* przejście przez kierunek „EVE Cloud” (odrzucony —
   użytkownik nie chce nic hostować) do kierunku finalnego: lokalny OpenCode na Androidzie.
 
-[Unreleased]: https://github.com/Grzesi-code/ProjektEVE/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Grzesi-code/ProjektEVE/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Grzesi-code/ProjektEVE/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Grzesi-code/ProjektEVE/releases/tag/v0.2.0
 [0.1.0-alpha.2]: https://github.com/Grzesi-code/ProjektEVE/releases/tag/v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/Grzesi-code/ProjektEVE/releases/tag/v0.1.0-alpha.1

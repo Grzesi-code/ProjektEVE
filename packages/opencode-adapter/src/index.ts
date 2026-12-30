@@ -5,6 +5,7 @@ import type {
   ConversationSummary,
   Message,
   ModelInfo,
+  ModelRef,
   PromptInput,
 } from '@eve/core';
 import { createTransport, describeError, type TransportOptions } from './transport';
@@ -54,6 +55,11 @@ export function createOpenCodeAdapter(options: TransportOptions) {
   let watchedSessionID: string | undefined;
   let stream: EventStream | undefined;
   let connectionState: ConnectionState = 'connecting';
+  /**
+   * Last instruction entries written through this adapter instance, per session.
+   * `undefined` for a session means "unknown" — the first sync removes stale entries if empty.
+   */
+  const memoryEntries = new Map<string, { memory: string; summary: string }>();
 
   const emit = (event: AdapterEvent) => {
     for (const handler of handlers) {
@@ -119,6 +125,43 @@ export function createOpenCodeAdapter(options: TransportOptions) {
     },
 
     getMessages,
+
+    /* ---------------- memory ---------------- */
+
+    /**
+     * Keeps per-session instruction entries in sync with EVE's memory. OpenCode injects them
+     * into the model context without adding visible chat messages. Unchanged entries are skipped.
+     */
+    async syncSessionMemory(sessionID: string, entries: { memory?: string; summary?: string }): Promise<void> {
+      const target = { memory: (entries.memory ?? '').trim(), summary: (entries.summary ?? '').trim() };
+      const previous = memoryEntries.get(sessionID) ?? { memory: '', summary: '' };
+      const keys = ['memory', 'summary'] as const;
+      const tasks: Promise<void>[] = [];
+      for (const key of keys) {
+        if (previous[key] === target[key]) continue;
+        tasks.push(
+          target[key]
+            ? client.experimental.session.instructions.entry
+                .put({ sessionID, key: `eve.${key}`, value: target[key] })
+                .then(() => undefined)
+            : client.experimental.session.instructions.entry
+                .remove({ sessionID, key: `eve.${key}` })
+                .then(() => undefined),
+        );
+      }
+      if (tasks.length === 0) return;
+      await Promise.all(tasks);
+      memoryEntries.set(sessionID, target);
+    },
+
+    /** Side call used for short-term summaries and long-term fact extraction. */
+    async generateText(prompt: string, model?: ModelRef): Promise<string> {
+      const res = await client.experimental.generate.text({
+        prompt,
+        ...(model ? { model: { providerID: model.providerID, id: model.modelID } } : {}),
+      });
+      return typeof res.text === 'string' ? res.text : '';
+    },
 
     /* ---------------- chat ---------------- */
 

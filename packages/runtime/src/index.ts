@@ -19,11 +19,38 @@ export type NativeEngineInfo = {
 /** Full engine info including the loopback base URL. */
 export type RuntimeEngineInfo = NativeEngineInfo & { baseUrl: string };
 
+/** Files EVE generates in the engine's global OpenCode config directory. */
+export type MemoryFileName = 'AGENTS.md' | 'MEMORY.md';
+
 type EveRuntimeNativeModule = {
   getEngineInfo(): NativeEngineInfo;
   startEngine(port: number): boolean;
   stopEngine(): boolean;
+  writeMemoryFile(name: MemoryFileName, content: string): boolean;
+  deleteMemoryFile(name: MemoryFileName): boolean;
+  readMemoryFile(name: MemoryFileName): string | null;
 };
+
+/** Writes `AGENTS.md` / `MEMORY.md` into the engine config dir. No-op outside Android. */
+export function writeMemoryFile(name: MemoryFileName, content: string): boolean {
+  const native = getNative();
+  if (!native) return false;
+  return native.writeMemoryFile(name, content);
+}
+
+/** Removes one generated memory file (used when memory is switched off). */
+export function deleteMemoryFile(name: MemoryFileName): boolean {
+  const native = getNative();
+  if (!native) return false;
+  return native.deleteMemoryFile(name);
+}
+
+/** Reads back a generated memory file; null when missing or outside Android. */
+export function readMemoryFile(name: MemoryFileName): string | null {
+  const native = getNative();
+  if (!native) return null;
+  return native.readMemoryFile(name);
+}
 
 function getNative(): EveRuntimeNativeModule | null {
   try {

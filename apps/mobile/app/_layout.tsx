@@ -14,6 +14,7 @@ import {
 } from '@expo-google-fonts/inter';
 import { JetBrainsMono_400Regular, JetBrainsMono_500Medium } from '@expo-google-fonts/jetbrains-mono';
 import { AppText, DotMatrix, EveThemeProvider, Pill, colors, space } from '@eve/ui';
+import { ConfirmProvider } from '@/components/ConfirmProvider';
 import { AppProvider, useApp } from '@/state/AppProvider';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -115,6 +116,7 @@ function ThemedRoot() {
         <Stack.Screen name="onboarding" options={{ gestureEnabled: false, animation: 'fade' }} />
         <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
         <Stack.Screen name="chat/[id]" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="memory" options={{ animation: 'slide_from_right' }} />
       </Stack>
       {notice ? (
         <View pointerEvents="none" style={[styles.noticeWrap, { bottom: insets.bottom + 86 }]}>
@@ -165,7 +167,9 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AppProvider>
-        <Root />
+        <ConfirmProvider>
+          <Root />
+        </ConfirmProvider>
       </AppProvider>
     </SafeAreaProvider>
   );

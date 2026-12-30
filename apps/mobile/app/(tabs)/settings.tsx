@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
@@ -7,6 +7,7 @@ import * as LocalAuthentication from 'expo-local-authentication';
 import * as FileSystem from 'expo-file-system/legacy';
 import {
   ArrowLeftRight,
+  Brain,
   Cpu,
   Download,
   ExternalLink,
@@ -44,6 +45,7 @@ import { describeError } from '@eve/opencode-adapter';
 import type { FontScale } from '@eve/ui';
 import { Field } from '@/components/Field';
 import { ModelPickerSheet } from '@/components/ModelPickerSheet';
+import { useConfirm } from '@/components/ConfirmProvider';
 import { useApp } from '@/state/AppProvider';
 
 const APP_VERSION = Constants.expoConfig?.version ?? '0.1.0';
@@ -59,6 +61,7 @@ const KEY_PROVIDERS = PROVIDER_PRESETS.filter((p) => !p.local);
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const confirm = useConfirm();
   const insets = useSafeAreaInsets();
   const {
     settings,
@@ -79,6 +82,8 @@ export default function SettingsScreen() {
     showNotice,
     sessionsVersion,
     bumpSessions,
+    memory,
+    clearSessionMemory,
   } = useApp();
 
   const [modelSheet, setModelSheet] = useState(false);
@@ -140,18 +145,17 @@ export default function SettingsScreen() {
   };
 
   const onRemoveKey = (credentialID: string, name: string) => {
-    Alert.alert('Usunąć klucz?', `Klucz ${name} zostanie usunięty z lokalnego silnika.`, [
-      { text: 'Anuluj', style: 'cancel' },
-      {
-        text: 'Usuń',
-        style: 'destructive',
-        onPress: () => {
-          void removeCredential(credentialID)
-            .then(() => showNotice(`Usunięto klucz ${name}.`))
-            .catch((err) => showNotice(describeError(err)));
-        },
+    confirm({
+      title: 'Usunąć klucz?',
+      message: `Klucz ${name} zostanie usunięty z lokalnego silnika.`,
+      confirmLabel: 'Usuń',
+      destructive: true,
+      onConfirm: () => {
+        void removeCredential(credentialID)
+          .then(() => showNotice(`Usunięto klucz ${name}.`))
+          .catch((err) => showNotice(describeError(err)));
       },
-    ]);
+    });
   };
 
   const onToggleBiometric = useCallback(
@@ -215,7 +219,13 @@ export default function SettingsScreen() {
       }
       const fileUri = await FileSystem.StorageAccessFramework.createFileAsync(perm.directoryUri, filename, 'application/json');
       await FileSystem.writeAsStringAsync(fileUri, json, { encoding: FileSystem.EncodingType.UTF8 });
-      Alert.alert('Wyeksportowano', `Zapisano ${payload.conversations.length} rozmów do pliku ${filename}.`);
+      confirm({
+        title: 'Wyeksportowano',
+        message: `Zapisano ${payload.conversations.length} rozmów do pliku ${filename}.`,
+        icon: 'info',
+        cancelLabel: null,
+        confirmLabel: 'Gotowe',
+      });
     } catch (err) {
       showNotice(describeError(err));
     } finally {
@@ -225,31 +235,31 @@ export default function SettingsScreen() {
 
   const onDeleteAll = () => {
     if (!adapter || deleteBusy) return;
-    Alert.alert('Usunąć wszystkie rozmowy?', 'Wszystkie rozmowy i ich historia zostaną trwale usunięte z silnika na telefonie. Klucze providerów zostaną zachowane.', [
-      { text: 'Anuluj', style: 'cancel' },
-      {
-        text: 'Usuń wszystko',
-        style: 'destructive',
-        onPress: () => {
-          setDeleteBusy(true);
-          void (async () => {
-            try {
-              const sessions = await adapter.listSessions();
-              for (const s of sessions) await adapter.deleteSession(s.id);
-              const clearedMeta: typeof settings.localMeta = {};
-              for (const s of sessions) clearedMeta[s.id] = { favorite: false, customTitle: '' };
-              updateSettings({ localMeta: { ...settings.localMeta, ...clearedMeta } });
-              bumpSessions();
-              showNotice(`Usunięto ${sessions.length} rozmów.`);
-            } catch (err) {
-              showNotice(describeError(err));
-            } finally {
-              setDeleteBusy(false);
-            }
-          })();
-        },
+    confirm({
+      title: 'Usunąć wszystkie rozmowy?',
+      message: 'Wszystkie rozmowy i ich historia zostaną trwale usunięte z silnika na telefonie. Klucze providerów i pamięć długotrwała zostaną zachowane.',
+      confirmLabel: 'Usuń wszystko',
+      destructive: true,
+      onConfirm: () => {
+        setDeleteBusy(true);
+        void (async () => {
+          try {
+            const sessions = await adapter.listSessions();
+            for (const s of sessions) await adapter.deleteSession(s.id);
+            const clearedMeta: typeof settings.localMeta = {};
+            for (const s of sessions) clearedMeta[s.id] = { favorite: false, customTitle: '' };
+            updateSettings({ localMeta: { ...settings.localMeta, ...clearedMeta } });
+            clearSessionMemory();
+            bumpSessions();
+            showNotice(`Usunięto ${sessions.length} rozmów.`);
+          } catch (err) {
+            showNotice(describeError(err));
+          } finally {
+            setDeleteBusy(false);
+          }
+        })();
       },
-    ]);
+    });
   };
 
   const favoritesCount = Object.values(settings.localMeta).filter((m) => m?.favorite).length;
@@ -293,10 +303,14 @@ export default function SettingsScreen() {
             subtitle="rozmowy nie będą dostępne do następnego startu"
             tone="danger"
             onPress={() => {
-              Alert.alert('Zatrzymać silnik?', 'EVE przestanie odpowiadać, dopóki silnik nie zostanie uruchomiony ponownie.', [
-                { text: 'Anuluj', style: 'cancel' },
-                { text: 'Zatrzymaj', style: 'destructive', onPress: () => void stopEngine() },
-              ]);
+              confirm({
+                title: 'Zatrzymać silnik?',
+                message: 'EVE przestanie odpowiadać, dopóki silnik nie zostanie uruchomiony ponownie.',
+                confirmLabel: 'Zatrzymaj',
+                destructive: true,
+                icon: 'question',
+                onConfirm: () => void stopEngine(),
+              });
             }}
             disabled={engineBusy || (!engineRunning && engine.status !== 'error')}
           />
@@ -360,6 +374,18 @@ export default function SettingsScreen() {
             subtitle="rozmowy oznaczone gwiazdką"
             value={`${favoritesCount}`}
             showChevron={false}
+          />
+        </Card>
+
+        {/* PAMIĘĆ I PERSONA */}
+        <SectionLabel>PAMIĘĆ I PERSONA</SectionLabel>
+        <Card padded={false}>
+          <ListRow
+            icon={Brain}
+            title="Pamięć i persona"
+            subtitle={`${memory.facts.length} faktów · ${Object.values(memory.sessions).filter((s) => s.summary?.trim()).length} streszczeń · profil, AGENTS.md i MEMORY.md`}
+            value={memory.settings.enabled ? 'Włączona' : 'Wyłączona'}
+            onPress={() => router.push('/memory')}
           />
         </Card>
 

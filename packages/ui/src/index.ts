@@ -5,6 +5,7 @@ export * from './keyboard';
 export * from './components/AppText';
 export * from './components/Buttons';
 export * from './components/Card';
+export * from './components/Dialog';
 export * from './components/Toggle';
 export * from './components/DotMatrix';
 export * from './components/Sheet';

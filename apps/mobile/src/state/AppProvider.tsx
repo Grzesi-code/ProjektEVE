@@ -4,22 +4,34 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetch as expoFetch } from 'expo/fetch';
 import type { FontScale } from '@eve/ui';
 import {
+  DEFAULT_MEMORY,
   defaultModel as pickDefaultModel,
+  mergeFacts,
+  normalizeMemoryState,
+  renderAgentsMd,
+  renderMemoryMd,
   type EngineStatus,
   type LocalConversationMeta,
+  type MemoryProfile,
+  type MemorySettings,
+  type MemoryState,
   type ModelInfo,
+  type SessionMemory,
 } from '@eve/core';
 import { createOpenCodeAdapter, describeError, type ConnectionState, type CredentialInfo, type OpenCodeAdapter } from '@eve/opencode-adapter';
 import {
+  deleteMemoryFile,
   probeEngine,
   restartEngine as restartNativeEngine,
   startEngine as startNativeEngine,
   stopEngine as stopNativeEngine,
   toEngineInfo,
+  writeMemoryFile,
   type EngineSnapshot,
 } from '@eve/runtime';
 
 const SETTINGS_KEY = 'eve.settings.v1';
+const MEMORY_KEY = 'eve.memory.v1';
 
 export type Settings = {
   onboarded: boolean;
@@ -49,6 +61,19 @@ type AppContextValue = {
   settings: Settings;
   updateSettings: (patch: Partial<Settings>) => void;
   setLocalMeta: (sessionID: string, meta: LocalConversationMeta) => void;
+  /** persona/profile, long-term facts and per-chat short-term summaries (stored locally) */
+  memory: MemoryState;
+  updateMemoryProfile: (patch: Partial<MemoryProfile>) => void;
+  updateMemorySettings: (patch: Partial<MemorySettings>) => void;
+  addMemoryFact: (text: string, pinned?: boolean) => void;
+  removeMemoryFact: (id: string) => void;
+  toggleMemoryFactPin: (id: string) => void;
+  clearMemoryFacts: () => void;
+  clearMemoryProfile: () => void;
+  addExtractedFacts: (facts: string[]) => void;
+  setSessionMemory: (sessionID: string, patch: Partial<SessionMemory>) => void;
+  /** clear one chat's short-term memory, or every chat's when sessionID is omitted */
+  clearSessionMemory: (sessionID?: string) => void;
   engine: EngineSnapshot;
   engineBusy: boolean;
   startEngine: () => Promise<void>;
@@ -87,6 +112,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  const [memory, setMemory] = useState<MemoryState>(DEFAULT_MEMORY);
+  const memoryRef = useRef(memory);
+  memoryRef.current = memory;
 
   const [engine, setEngine] = useState<EngineSnapshot>(INITIAL_ENGINE);
   const [engineBusy, setEngineBusy] = useState(false);
@@ -128,6 +156,107 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return next;
     });
   }, []);
+
+  const commitMemory = useCallback((updater: (prev: MemoryState) => MemoryState) => {
+    setMemory((prev) => {
+      const next = normalizeMemoryState(updater(prev));
+      memoryRef.current = next;
+      void AsyncStorage.setItem(MEMORY_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  }, []);
+
+  const updateMemoryProfile = useCallback(
+    (patch: Partial<MemoryProfile>) => {
+      commitMemory((prev) => ({ ...prev, profile: { ...prev.profile, ...patch } }));
+    },
+    [commitMemory],
+  );
+
+  const updateMemorySettings = useCallback(
+    (patch: Partial<MemorySettings>) => {
+      commitMemory((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }));
+    },
+    [commitMemory],
+  );
+
+  const addMemoryFact = useCallback(
+    (text: string, pinned = true) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      commitMemory((prev) => ({
+        ...prev,
+        facts: [
+          ...prev.facts,
+          {
+            id: `fact-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+            text: trimmed,
+            createdAt: Date.now(),
+            pinned: pinned ? true : undefined,
+          },
+        ],
+      }));
+    },
+    [commitMemory],
+  );
+
+  const removeMemoryFact = useCallback(
+    (id: string) => {
+      commitMemory((prev) => ({ ...prev, facts: prev.facts.filter((f) => f.id !== id) }));
+    },
+    [commitMemory],
+  );
+
+  const toggleMemoryFactPin = useCallback(
+    (id: string) => {
+      commitMemory((prev) => ({
+        ...prev,
+        facts: prev.facts.map((f) => (f.id === id ? { ...f, pinned: f.pinned ? undefined : true } : f)),
+      }));
+    },
+    [commitMemory],
+  );
+
+  const clearMemoryFacts = useCallback(() => {
+    commitMemory((prev) => ({ ...prev, facts: [] }));
+  }, [commitMemory]);
+
+  const clearMemoryProfile = useCallback(() => {
+    commitMemory((prev) => ({ ...prev, profile: { preferredName: '', aboutUser: '', persona: '' } }));
+  }, [commitMemory]);
+
+  const addExtractedFacts = useCallback(
+    (facts: string[]) => {
+      if (facts.length === 0) return;
+      commitMemory((prev) => ({ ...prev, facts: mergeFacts(prev.facts, facts) }));
+    },
+    [commitMemory],
+  );
+
+  const setSessionMemory = useCallback(
+    (sessionID: string, patch: Partial<SessionMemory>) => {
+      commitMemory((prev) => ({
+        ...prev,
+        sessions: {
+          ...prev.sessions,
+          [sessionID]: { ...(prev.sessions[sessionID] ?? {}), ...patch, updatedAt: patch.updatedAt ?? Date.now() },
+        },
+      }));
+    },
+    [commitMemory],
+  );
+
+  const clearSessionMemory = useCallback(
+    (sessionID?: string) => {
+      commitMemory((prev) => {
+        if (!sessionID) return { ...prev, sessions: {} };
+        const sessions = { ...prev.sessions };
+        delete sessions[sessionID];
+        return { ...prev, sessions };
+      });
+    },
+    [commitMemory],
+  );
 
   const refreshModels = useCallback(async () => {
     const a = adapterRef.current;
@@ -257,25 +386,54 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [refreshCredentials, refreshModels],
   );
 
-  // Boot: load settings once, then bring the engine up.
+  // Boot: load settings + memory once, then bring the engine up (after memory files are written).
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      let loadedSettings = DEFAULT_SETTINGS;
       try {
         const raw = await AsyncStorage.getItem(SETTINGS_KEY);
-        if (raw && !cancelled) {
+        if (raw) {
           const parsed = JSON.parse(raw) as Partial<Settings>;
-          setSettings({ ...DEFAULT_SETTINGS, ...parsed, localMeta: parsed.localMeta ?? {} });
+          loadedSettings = { ...DEFAULT_SETTINGS, ...parsed, localMeta: parsed.localMeta ?? {} };
         }
       } catch {
         // corrupted settings → defaults
       }
-      if (!cancelled) setReady(true);
+      let loadedMemory = DEFAULT_MEMORY;
+      try {
+        const rawMemory = await AsyncStorage.getItem(MEMORY_KEY);
+        if (rawMemory) loadedMemory = normalizeMemoryState(JSON.parse(rawMemory));
+      } catch {
+        // corrupted memory → defaults
+      }
+      if (cancelled) return;
+      setSettings(loadedSettings);
+      setMemory(loadedMemory);
+      memoryRef.current = loadedMemory;
+      setReady(true);
     })();
     return () => {
       cancelled = true;
     };
   }, []);
+
+  // Keep the engine's global AGENTS.md / MEMORY.md in sync with the in-app memory.
+  // Runs before the engine starts on boot and after every edit.
+  useEffect(() => {
+    if (!ready) return;
+    try {
+      if (memory.settings.enabled) {
+        writeMemoryFile('AGENTS.md', renderAgentsMd(memory));
+        writeMemoryFile('MEMORY.md', renderMemoryMd(memory));
+      } else {
+        deleteMemoryFile('AGENTS.md');
+        deleteMemoryFile('MEMORY.md');
+      }
+    } catch (err) {
+      console.warn('[eve/memory] file sync failed', err);
+    }
+  }, [ready, memory]);
 
   useEffect(() => {
     if (!ready) return;
@@ -309,6 +467,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       settings,
       updateSettings,
       setLocalMeta,
+      memory,
+      updateMemoryProfile,
+      updateMemorySettings,
+      addMemoryFact,
+      removeMemoryFact,
+      toggleMemoryFactPin,
+      clearMemoryFacts,
+      clearMemoryProfile,
+      addExtractedFacts,
+      setSessionMemory,
+      clearSessionMemory,
       engine: { ...engine, ...engineInfo },
       engineBusy,
       startEngine,
@@ -331,7 +500,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       showNotice,
     }),
     [
-      ready, settings, updateSettings, setLocalMeta, engine, engineInfo, engineBusy, startEngine, restartEngine, stopEngine,
+      ready, settings, updateSettings, setLocalMeta, memory, updateMemoryProfile, updateMemorySettings, addMemoryFact,
+      removeMemoryFact, toggleMemoryFactPin, clearMemoryFacts, clearMemoryProfile, addExtractedFacts, setSessionMemory,
+      clearSessionMemory, engine, engineInfo, engineBusy, startEngine, restartEngine, stopEngine,
       adapter, connection, models, providerNames, credentials, refreshModels, refreshCredentials, defaultModel, setModelKey,
       saveKey, removeCredential, sessionsVersion, bumpSessions, notice, showNotice,
     ],
