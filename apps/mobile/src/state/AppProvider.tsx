@@ -1,0 +1,338 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { fetch as expoFetch } from 'expo/fetch';
+import type { FontScale } from '@eve/ui';
+import {
+  defaultModel as pickDefaultModel,
+  type EngineStatus,
+  type LocalConversationMeta,
+  type ModelInfo,
+} from '@eve/core';
+import { createOpenCodeAdapter, describeError, type ConnectionState, type CredentialInfo, type OpenCodeAdapter } from '@eve/opencode-adapter';
+import {
+  probeEngine,
+  restartEngine as restartNativeEngine,
+  startEngine as startNativeEngine,
+  stopEngine as stopNativeEngine,
+  toEngineInfo,
+  type EngineSnapshot,
+} from '@eve/runtime';
+
+const SETTINGS_KEY = 'eve.settings.v1';
+
+export type Settings = {
+  onboarded: boolean;
+  fontScale: FontScale;
+  modelKey?: string;
+  webSearch: boolean;
+  biometric: boolean;
+  localMeta: Record<string, LocalConversationMeta>;
+};
+
+const DEFAULT_SETTINGS: Settings = {
+  onboarded: false,
+  fontScale: 'default',
+  webSearch: true,
+  biometric: false,
+  localMeta: {},
+};
+
+const STREAMING_FETCH = expoFetch as unknown as typeof globalThis.fetch;
+
+type AppContextValue = {
+  /** settings have been loaded from storage */
+  ready: boolean;
+  settings: Settings;
+  updateSettings: (patch: Partial<Settings>) => void;
+  setLocalMeta: (sessionID: string, meta: LocalConversationMeta) => void;
+  engine: EngineSnapshot;
+  engineBusy: boolean;
+  startEngine: () => Promise<void>;
+  restartEngine: () => Promise<void>;
+  stopEngine: () => Promise<void>;
+  adapter: OpenCodeAdapter | null;
+  connection: ConnectionState | 'offline';
+  models: ModelInfo[];
+  providerNames: Record<string, string>;
+  credentials: CredentialInfo[];
+  refreshModels: () => Promise<void>;
+  refreshCredentials: () => Promise<void>;
+  defaultModel: ModelInfo | undefined;
+  setModelKey: (key: string) => void;
+  saveKey: (integrationID: string, key: string) => Promise<void>;
+  removeCredential: (credentialID: string) => Promise<void>;
+  sessionsVersion: number;
+  bumpSessions: () => void;
+  /** global, transient notice shown at the bottom of the screen */
+  notice: string | null;
+  showNotice: (text: string | null) => void;
+};
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+export function useApp(): AppContextValue {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useApp must be used inside <AppProvider>');
+  return ctx;
+}
+
+const INITIAL_ENGINE: EngineSnapshot = { status: 'stopped' as EngineStatus, baseUrl: 'http://127.0.0.1:4097', port: 4097, password: '' };
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+
+  const [engine, setEngine] = useState<EngineSnapshot>(INITIAL_ENGINE);
+  const [engineBusy, setEngineBusy] = useState(false);
+  const [adapter, setAdapter] = useState<OpenCodeAdapter | null>(null);
+  const [connection, setConnection] = useState<ConnectionState | 'offline'>('offline');
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [providerNames, setProviderNames] = useState<Record<string, string>>({});
+  const [credentials, setCredentials] = useState<CredentialInfo[]>([]);
+  const [sessionsVersion, setSessionsVersion] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+  const adapterRef = useRef<OpenCodeAdapter | null>(null);
+  const startingRef = useRef(false);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const bumpSessions = useCallback(() => setSessionsVersion((v) => v + 1), []);
+
+  const showNotice = useCallback((text: string | null) => {
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    setNotice(text);
+    if (text) {
+      noticeTimer.current = setTimeout(() => setNotice(null), 4500);
+    }
+  }, []);
+
+  const updateSettings = useCallback((patch: Partial<Settings>) => {
+    setSettings((prev) => {
+      const next = { ...prev, ...patch };
+      void AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  }, []);
+
+  const setLocalMeta = useCallback((sessionID: string, meta: LocalConversationMeta) => {
+    setSettings((prev) => {
+      const merged = { ...(prev.localMeta[sessionID] ?? {}), ...meta };
+      const localMeta = { ...prev.localMeta, [sessionID]: merged };
+      const next = { ...prev, localMeta };
+      void AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  }, []);
+
+  const refreshModels = useCallback(async () => {
+    const a = adapterRef.current;
+    if (!a) return;
+    try {
+      const res = await a.listModels();
+      setModels(res.models);
+      setProviderNames(res.providerNames);
+    } catch (err) {
+      showNotice(describeError(err));
+    }
+  }, [showNotice]);
+
+  const refreshCredentials = useCallback(async () => {
+    const a = adapterRef.current;
+    if (!a) return;
+    try {
+      setCredentials(await a.listCredentials());
+    } catch (err) {
+      showNotice(describeError(err));
+    }
+  }, [showNotice]);
+
+  const teardownAdapter = useCallback(() => {
+    adapterRef.current?.stop();
+    adapterRef.current = null;
+    setAdapter(null);
+    setConnection('offline');
+  }, []);
+
+  /** Engine is up: create the adapter, start SSE, load models. */
+  const onEngineUp = useCallback(
+    async (snap: EngineSnapshot) => {
+      teardownAdapter();
+      const a = createOpenCodeAdapter({ baseUrl: snap.baseUrl, password: snap.password, fetch: STREAMING_FETCH });
+      adapterRef.current = a;
+      setAdapter(a);
+      setEngine(snap);
+      a.subscribe((event) => {
+        if (event.type === 'connection.state') setConnection(event.state);
+        else if (event.type === 'sessions.changed') setSessionsVersion((v) => v + 1);
+      });
+      a.start();
+      try {
+        const res = await a.listModels();
+        setModels(res.models);
+        setProviderNames(res.providerNames);
+        setCredentials(await a.listCredentials());
+      } catch (err) {
+        showNotice(describeError(err));
+      }
+    },
+    [showNotice, teardownAdapter],
+  );
+
+  const startEngine = useCallback(async () => {
+    if (startingRef.current) return;
+    startingRef.current = true;
+    setEngineBusy(true);
+    setConnection('offline');
+    try {
+      setEngine((prev) => ({ ...prev, status: 'starting', error: undefined }));
+      const snap = await startNativeEngine({ onProgress: (s) => setEngine(s) });
+      await onEngineUp(snap);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : describeError(err);
+      const probed = await probeEngine().catch(() => null);
+      setEngine({ ...(probed ?? INITIAL_ENGINE), status: 'error', error: message });
+    } finally {
+      startingRef.current = false;
+      setEngineBusy(false);
+    }
+  }, [onEngineUp]);
+
+  const restartEngine = useCallback(async () => {
+    if (startingRef.current) return;
+    startingRef.current = true;
+    setEngineBusy(true);
+    teardownAdapter();
+    try {
+      const snap = await restartNativeEngine({ onProgress: (s) => setEngine(s) });
+      await onEngineUp(snap);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : describeError(err);
+      const probed = await probeEngine().catch(() => null);
+      setEngine({ ...(probed ?? INITIAL_ENGINE), status: 'error', error: message });
+    } finally {
+      startingRef.current = false;
+      setEngineBusy(false);
+    }
+  }, [onEngineUp, teardownAdapter]);
+
+  const stopEngine = useCallback(async () => {
+    if (startingRef.current) return;
+    teardownAdapter();
+    setEngineBusy(true);
+    try {
+      await stopNativeEngine();
+      setEngine({ ...INITIAL_ENGINE, status: 'stopped' });
+      setModels([]);
+    } finally {
+      setEngineBusy(false);
+    }
+  }, [teardownAdapter]);
+
+  const setModelKey = useCallback((key: string) => updateSettings({ modelKey: key }), [updateSettings]);
+
+  const saveKey = useCallback(
+    async (integrationID: string, key: string) => {
+      const a = adapterRef.current;
+      if (!a) throw new Error('Silnik nie jest uruchomiony.');
+      await a.saveKey(integrationID, key.trim());
+      await refreshCredentials();
+      await refreshModels();
+    },
+    [refreshCredentials, refreshModels],
+  );
+
+  const removeCredential = useCallback(
+    async (credentialID: string) => {
+      const a = adapterRef.current;
+      if (!a) return;
+      await a.removeCredential(credentialID);
+      await refreshCredentials();
+      await refreshModels();
+    },
+    [refreshCredentials, refreshModels],
+  );
+
+  // Boot: load settings once, then bring the engine up.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const raw = await AsyncStorage.getItem(SETTINGS_KEY);
+        if (raw && !cancelled) {
+          const parsed = JSON.parse(raw) as Partial<Settings>;
+          setSettings({ ...DEFAULT_SETTINGS, ...parsed, localMeta: parsed.localMeta ?? {} });
+        }
+      } catch {
+        // corrupted settings → defaults
+      }
+      if (!cancelled) setReady(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    void startEngine();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
+
+  // Coming back to the app: if the engine died in the background, bring it back.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' || !ready || startingRef.current) return;
+      if (engine.status === 'running' && adapterRef.current) return;
+      void startEngine();
+    });
+    return () => sub.remove();
+  }, [engine.status, ready, startEngine]);
+
+  useEffect(() => {
+    return () => {
+      adapterRef.current?.stop();
+    };
+  }, []);
+
+  const defaultModel = useMemo(() => pickDefaultModel(models, settings.modelKey), [models, settings.modelKey]);
+
+  const engineInfo = useMemo(() => toEngineInfo(engine), [engine]);
+
+  const value = useMemo<AppContextValue>(
+    () => ({
+      ready,
+      settings,
+      updateSettings,
+      setLocalMeta,
+      engine: { ...engine, ...engineInfo },
+      engineBusy,
+      startEngine,
+      restartEngine,
+      stopEngine,
+      adapter,
+      connection,
+      models,
+      providerNames,
+      credentials,
+      refreshModels,
+      refreshCredentials,
+      defaultModel,
+      setModelKey,
+      saveKey,
+      removeCredential,
+      sessionsVersion,
+      bumpSessions,
+      notice,
+      showNotice,
+    }),
+    [
+      ready, settings, updateSettings, setLocalMeta, engine, engineInfo, engineBusy, startEngine, restartEngine, stopEngine,
+      adapter, connection, models, providerNames, credentials, refreshModels, refreshCredentials, defaultModel, setModelKey,
+      saveKey, removeCredential, sessionsVersion, bumpSessions, notice, showNotice,
+    ],
+  );
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
