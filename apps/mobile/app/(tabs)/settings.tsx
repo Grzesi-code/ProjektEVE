@@ -6,6 +6,7 @@ import Constants from 'expo-constants';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as FileSystem from 'expo-file-system/legacy';
 import {
+  ArrowLeftRight,
   Cpu,
   Download,
   ExternalLink,
@@ -391,6 +392,19 @@ export default function SettingsScreen() {
           </View>
           <Divider inset={16} />
           <ListRow icon={Fingerprint} title="Blokada biometryczna" subtitle="wymagaj odcisku palca lub twarzy przy wejściu" right={<Toggle value={settings.biometric} onValueChange={(v) => void onToggleBiometric(v)} accessibilityLabel="Blokada biometryczna" />} />
+          <Divider inset={16} />
+          <ListRow
+            icon={ArrowLeftRight}
+            title="Gest cofania"
+            subtitle="przesuń w poprzek, aby wrócić do czatów"
+            right={
+              <Toggle
+                value={settings.swipeBack !== false}
+                onValueChange={(v) => updateSettings({ swipeBack: v })}
+                accessibilityLabel="Gest cofania"
+              />
+            }
+          />
         </Card>
 
         {/* O APLIKACJI */}

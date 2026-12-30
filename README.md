@@ -75,6 +75,8 @@ Projekt EVE/
 
 - Expo 58 / React Native 0.88 / React 19 / TypeScript, monorepo pnpm.
 - `@opencode/client` 2.7.0 (tylko klient promise — REST + SSE `/api/event`).
+- Gest cofania w czacie: przesunięcie palcem w poprzek rozmowy wraca do listy czatów
+  (przełącznik w Ustawieniach → Wygląd i dostęp).
 - OpenCode 2.7.0 jako binarka `libopencode.so` (arm64-v8a) w APK; silnik startuje jako
   `FOREGROUND_SERVICE_TYPE_SPECIAL_USE` i zatrzymuje się razem z aplikacją.
 - Bez NDK, bez Linuksa, bez proot w tej wersji.

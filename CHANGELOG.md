@@ -7,6 +7,11 @@ Wszystkie istotne zmiany w projekcie EVE. Format oparty na
 
 ## [Unreleased]
 
+### Added
+- Gest cofania w czacie: poziome przesunięcie palcem w obszarze rozmowy (w lewo lub w prawo)
+  wraca do listy czatów, jak w iOS Messenger. Przełącznik „Gest cofania” w Ustawieniach →
+  Wygląd i dostęp (domyślnie włączony).
+
 ### Fixed
 - Kompozytor czatu i arkusze dolne (`Sheet`) unoszą się nad klawiaturą na Androidzie 16
   (edge-to-edge), korzystając z rzeczywistej wysokości IME zamiast `KeyboardAvoidingView`.

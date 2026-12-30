@@ -27,6 +27,8 @@ export type Settings = {
   modelKey?: string;
   webSearch: boolean;
   biometric: boolean;
+  /** Horizontal swipe across a conversation returns to the chat list. */
+  swipeBack: boolean;
   localMeta: Record<string, LocalConversationMeta>;
 };
 
@@ -35,6 +37,7 @@ const DEFAULT_SETTINGS: Settings = {
   fontScale: 'default',
   webSearch: true,
   biometric: false,
+  swipeBack: true,
   localMeta: {},
 };
 

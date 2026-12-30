@@ -3,6 +3,7 @@ import {
   Alert,
   FlatList,
   Image,
+  PanResponder,
   Pressable,
   StyleSheet,
   TextInput,
@@ -105,6 +106,29 @@ export default function ChatScreen() {
   // the persisted model key instead of showing a misleading "Wybierz model" in the header.
   const persistedModelLabel = settings.modelKey ? settings.modelKey.slice(settings.modelKey.indexOf('/') + 1) : '';
   const modelLabel = currentModel ? shortModelName(currentModel) : persistedModelLabel || 'Wybierz model';
+  const goBackToChats = useCallback(() => {
+    haptic('select');
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  }, [router]);
+  const swipeBackEnabled = settings.swipeBack !== false;
+  // Horizontal swipe anywhere over the message list goes back to the chat list, like the
+  // back gesture in iOS Messenger. Vertical scrolling and taps are left alone.
+  const swipeBackResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => false,
+        onMoveShouldSetPanResponderCapture: (_event, gesture) =>
+          swipeBackEnabled && Math.abs(gesture.dx) > 18 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 2,
+        onPanResponderTerminationRequest: () => true,
+        onPanResponderRelease: (_event, gesture) => {
+          const distance = Math.abs(gesture.dx);
+          const fast = Math.abs(gesture.vx) > 0.45 && distance > 30;
+          if (distance > 80 || fast) goBackToChats();
+        },
+      }),
+    [goBackToChats, swipeBackEnabled],
+  );
   const configuredProviders = useMemo(() => new Set(credentials.map((c) => c.integrationID)), [credentials]);
   const streaming = state.streaming;
   const messages = state.messages;
@@ -363,8 +387,9 @@ export default function ChatScreen() {
         ) : null}
       </View>
 
-      {messages.length === 0 && !loading ? (
-        <View style={styles.emptyChat}>
+      <View style={{ flex: 1 }} {...swipeBackResponder.panHandlers}>
+        {messages.length === 0 && !loading ? (
+          <View style={styles.emptyChat}>
           <View style={styles.emptyBadge}>
             <Sparkles size={22} color={colors.text} strokeWidth={1.8} />
           </View>
@@ -414,7 +439,8 @@ export default function ChatScreen() {
             ) : undefined
           }
         />
-      )}
+        )}
+      </View>
 
       {state.error && !streaming ? (
         <View style={{ paddingHorizontal: space.screen, paddingBottom: space.sm }}>
