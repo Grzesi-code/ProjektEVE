@@ -56,10 +56,10 @@ export function createOpenCodeAdapter(options: TransportOptions) {
   let stream: EventStream | undefined;
   let connectionState: ConnectionState = 'connecting';
   /**
-   * Last instruction entries written through this adapter instance, per session.
-   * `undefined` for a session means "unknown" — the first sync removes stale entries if empty.
+   * Last instruction entries written through this adapter instance, per session (key → value).
+   * A missing session means "unknown" — the first sync treats every key as changed.
    */
-  const memoryEntries = new Map<string, { memory: string; summary: string }>();
+  const instructionEntries = new Map<string, Record<string, string>>();
 
   const emit = (event: AdapterEvent) => {
     for (const handler of handlers) {
@@ -74,6 +74,34 @@ export function createOpenCodeAdapter(options: TransportOptions) {
   async function getMessages(sessionID: string): Promise<Message[]> {
     const res = await client.message.list({ sessionID, limit: 200 });
     return mapMessages((res.data ?? []) as unknown as ApiMessage[]);
+  }
+
+  /**
+   * Keeps per-session instruction entries in sync with EVE's memory and active chat modes.
+   * `entries` maps raw instruction keys (e.g. `eve.memory`, `eve.mode.thinking`) to their text;
+   * an empty value removes the entry. Unchanged entries are skipped.
+   */
+  async function syncSessionInstructions(sessionID: string, entries: Record<string, string | undefined>): Promise<void> {
+    const target: Record<string, string> = {};
+    for (const [key, value] of Object.entries(entries)) {
+      const text = (value ?? '').trim();
+      if (text) target[key] = text;
+    }
+    const previous = instructionEntries.get(sessionID) ?? {};
+    const allKeys = new Set([...Object.keys(previous), ...Object.keys(target)]);
+    const tasks: Promise<void>[] = [];
+    for (const key of allKeys) {
+      const value = target[key] ?? '';
+      if ((previous[key] ?? '') === value) continue;
+      tasks.push(
+        value
+          ? client.experimental.session.instructions.entry.put({ sessionID, key, value }).then(() => undefined)
+          : client.experimental.session.instructions.entry.remove({ sessionID, key }).then(() => undefined),
+      );
+    }
+    if (tasks.length === 0) return;
+    await Promise.all(tasks);
+    instructionEntries.set(sessionID, target);
   }
 
   async function resyncSession(sessionID: string): Promise<void> {
@@ -128,30 +156,33 @@ export function createOpenCodeAdapter(options: TransportOptions) {
 
     /* ---------------- memory ---------------- */
 
-    /**
-     * Keeps per-session instruction entries in sync with EVE's memory. OpenCode injects them
-     * into the model context without adding visible chat messages. Unchanged entries are skipped.
-     */
-    async syncSessionMemory(sessionID: string, entries: { memory?: string; summary?: string }): Promise<void> {
-      const target = { memory: (entries.memory ?? '').trim(), summary: (entries.summary ?? '').trim() };
-      const previous = memoryEntries.get(sessionID) ?? { memory: '', summary: '' };
-      const keys = ['memory', 'summary'] as const;
-      const tasks: Promise<void>[] = [];
-      for (const key of keys) {
-        if (previous[key] === target[key]) continue;
-        tasks.push(
-          target[key]
-            ? client.experimental.session.instructions.entry
-                .put({ sessionID, key: `eve.${key}`, value: target[key] })
-                .then(() => undefined)
-            : client.experimental.session.instructions.entry
-                .remove({ sessionID, key: `eve.${key}` })
-                .then(() => undefined),
-        );
+    syncSessionInstructions,
+
+    /** Backwards-compatible helper for memory + summary entries (plus optional extra entries). */
+    async syncSessionMemory(
+      sessionID: string,
+      entries: { memory?: string; summary?: string } & Record<string, string | undefined>,
+    ): Promise<void> {
+      const mapped: Record<string, string | undefined> = {};
+      for (const [key, value] of Object.entries(entries)) {
+        mapped[key === 'memory' || key === 'summary' ? `eve.${key}` : key] = value;
       }
-      if (tasks.length === 0) return;
-      await Promise.all(tasks);
-      memoryEntries.set(sessionID, target);
+      await syncSessionInstructions(sessionID, mapped);
+    },
+
+    /** Web search providers currently registered in the engine (used by Settings). */
+    async webSearchProviders(): Promise<{ id: string; name: string }[]> {
+      const res = await client.websearch.providers();
+      return (res.data ?? []).map((p) => ({ id: p.id, name: p.name }));
+    },
+
+    /** Runs one web search query through the engine (default provider when omitted). */
+    async webSearch(query: string, providerID?: string): Promise<{ providerID: string; results: { url: string; title?: string; content?: string }[] }> {
+      const res = await client.websearch.query({ query, ...(providerID ? { providerID } : {}) });
+      return {
+        providerID: res.data.providerID,
+        results: res.data.results.map((r) => ({ url: r.url, title: r.title, content: r.content })),
+      };
     },
 
     /** Side call used for short-term summaries and long-term fact extraction. */
@@ -172,11 +203,15 @@ export function createOpenCodeAdapter(options: TransportOptions) {
           model: toApiModelRef(input.model),
         });
       }
-      const files = (input.attachments ?? []).map((a: Attachment) => ({
-        uri: a.data ? `data:${a.mime};base64,${a.data}` : a.uri,
-        source: { type: 'inline' as const },
-        name: a.name,
-      }));
+      // Images and documents travel as inline data; shared locations are turned into prompt text
+      // by the caller (useChat) and never reach this list.
+      const files = (input.attachments ?? [])
+        .filter((a: Attachment) => a.kind !== 'location')
+        .map((a: Attachment) => ({
+          uri: a.data ? `data:${a.mime};base64,${a.data}` : a.uri,
+          source: { type: 'inline' as const },
+          name: a.name ?? (a.kind === 'file' ? 'plik' : 'zdjecie'),
+        }));
       const res = await client.session.prompt({
         sessionID: input.sessionID,
         text: input.text,

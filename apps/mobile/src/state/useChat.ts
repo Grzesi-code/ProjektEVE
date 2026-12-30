@@ -8,7 +8,10 @@ import {
   createChatState,
   failPendingUserMessage,
   fallbackSummary,
+  locationPromptBlock,
   memoryContextText,
+  modeInstructionEntries,
+  resolveChatModes,
   nextExtractionWindow,
   nextSummaryWindow,
   parseExtractedFacts,
@@ -126,10 +129,23 @@ export function useChat(sessionID: string): ChatController {
       const trimmed = text.trim();
       if (!trimmed && attachments.length === 0) return false;
       setError(null);
-      const images = attachments.map((a) => ({ uri: a.uri, mime: a.mime }));
-      setState((prev) => addUserMessage(prev, trimmed, images));
 
-      // Refresh what EVE remembers about the user and this chat before the model sees the prompt.
+      // Images go to the model as pictures, other files as inline documents, locations as text.
+      const images = attachments
+        .filter((a) => a.kind !== 'location' && a.kind !== 'file')
+        .map((a) => ({ uri: a.uri, mime: a.mime }));
+      const files = attachments
+        .filter((a) => a.kind === 'file')
+        .map((a) => ({ name: a.name ?? 'plik', mime: a.mime, size: a.size }));
+      const locationBlocks = attachments
+        .filter((a) => a.kind === 'location' && typeof a.lat === 'number' && typeof a.lon === 'number')
+        .map((a) => locationPromptBlock({ name: a.name, lat: a.lat!, lon: a.lon! }));
+      let body = trimmed;
+      if (locationBlocks.length > 0) body = body ? `${body}\n\n${locationBlocks.join('\n')}` : locationBlocks.join('\n');
+      if (!body) body = images.length > 0 && files.length === 0 ? 'Opisz załączone obrazy.' : 'Przeanalizuj załączone pliki.';
+      setState((prev) => addUserMessage(prev, body, images, files));
+
+      // Refresh what EVE remembers about the user, this chat and the active modes before the model sees the prompt.
       const currentMemory = memoryRef.current;
       const sessionMemory = currentMemory.sessions[sessionID];
       const memoryText = currentMemory.settings.enabled ? memoryContextText(currentMemory) : '';
@@ -137,8 +153,13 @@ export function useChat(sessionID: string): ChatController {
         currentMemory.settings.enabled && sessionMemory?.summary?.trim()
           ? `[Pamięć krótkotrwała EVE — streszczenie wcześniejszej części tej rozmowy]\n${sessionMemory.summary.trim()}`
           : '';
+      const modes = resolveChatModes(settings.localMeta[sessionID], settings.webSearch);
       try {
-        await adapter.syncSessionMemory(sessionID, { memory: memoryText, summary: summaryText });
+        await adapter.syncSessionMemory(sessionID, {
+          memory: memoryText,
+          summary: summaryText,
+          ...modeInstructionEntries(modes),
+        });
       } catch (err) {
         // Memory must never block a normal message.
         console.warn('[eve/memory] session sync failed', describeError(err));
@@ -147,7 +168,7 @@ export function useChat(sessionID: string): ChatController {
       try {
         await adapter.sendPrompt({
           sessionID,
-          text: trimmed || 'Opisz załączone obrazy.',
+          text: body,
           attachments,
           model: modelRefFor(defaultModel, settings.modelKey),
         });
@@ -161,7 +182,7 @@ export function useChat(sessionID: string): ChatController {
         return false;
       }
     },
-    [adapter, bumpSessions, defaultModel, refreshModels, sessionID, settings.modelKey],
+    [adapter, bumpSessions, defaultModel, refreshModels, sessionID, settings.localMeta, settings.modelKey, settings.webSearch],
   );
 
   /**
@@ -300,7 +321,14 @@ export function useChat(sessionID: string): ChatController {
       const m = messages[i]!;
       if (m.role === 'user') {
         const text = m.parts.find((p): p is Extract<Message['parts'][number], { type: 'text' }> => p.type === 'text')?.text ?? '';
-        const images = m.parts.filter((p) => p.type === 'image').map((p) => ({ id: p.id, uri: p.uri, mime: p.mime }));
+        // Retry resends inline images (base64 kept in the data uri); shared locations are already in the text.
+        const images: Attachment[] = [];
+        for (const p of m.parts) {
+          if (p.type !== 'image') continue;
+          const match = /^data:([^;,]+);base64,(.*)$/s.exec(p.uri);
+          if (!match) continue;
+          images.push({ id: p.id, uri: p.uri, mime: p.mime || match[1]!, data: match[2] });
+        }
         await send(text, images);
         return;
       }

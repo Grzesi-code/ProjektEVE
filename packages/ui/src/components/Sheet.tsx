@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from 'lucide-react-native';
 import { useKeyboardHeight } from '../keyboard';
@@ -15,11 +15,16 @@ export type SheetProps = {
   children: ReactNode;
   /** max height fraction of the screen */
   maxHeightRatio?: number;
+  /**
+   * Scroll the body when it is taller than the sheet. Sheets with their own list (model picker)
+   * keep `false`; long forms need it, otherwise the action buttons fall off the screen.
+   */
+  scroll?: boolean;
   testID?: string;
 };
 
 /** Bottom sheet: raised surface, 28px top radius, grabber, title and close button. */
-export function Sheet({ visible, onClose, title, subtitle, children, maxHeightRatio = 0.82, testID }: SheetProps) {
+export function Sheet({ visible, onClose, title, subtitle, children, maxHeightRatio = 0.82, scroll = false, testID }: SheetProps) {
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardHeight();
   return (
@@ -40,7 +45,18 @@ export function Sheet({ visible, onClose, title, subtitle, children, maxHeightRa
             </View>
             <CircleButton icon={X} accessibilityLabel="Zamknij" onPress={onClose} variant="ghost" size={40} iconSize={20} />
           </View>
-          <View style={{ flexShrink: 1 }}>{children}</View>
+          {scroll ? (
+            <ScrollView
+              style={{ flexGrow: 0, flexShrink: 1 }}
+              contentContainerStyle={{ paddingBottom: space.sm }}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              {children}
+            </ScrollView>
+          ) : (
+            <View style={{ flexShrink: 1 }}>{children}</View>
+          )}
         </View>
       </View>
     </Modal>

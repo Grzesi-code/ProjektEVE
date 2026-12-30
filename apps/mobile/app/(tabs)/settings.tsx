@@ -12,11 +12,14 @@ import {
   ExternalLink,
   FileText,
   Fingerprint,
+  Globe,
   HardDrive,
   KeyRound,
+  MapPin,
   Palette,
   Play,
   RefreshCw,
+  Search,
   Shield,
   Sparkles,
   Square,
@@ -40,7 +43,16 @@ import {
   StatusDot,
   Toggle,
 } from '@eve/ui';
-import { PROVIDER_PRESETS } from '@eve/core';
+import {
+  NIM_HELP_URL,
+  NIM_KEY_PLACEHOLDER,
+  NIM_MODELS,
+  NIM_PROVIDER_NAME,
+  PROVIDER_PRESETS,
+  WEB_SEARCH_PROVIDERS,
+  webSearchProvider,
+  type WebSearchProviderID,
+} from '@eve/core';
 import { describeError } from '@eve/opencode-adapter';
 import type { FontScale } from '@eve/ui';
 import { Field } from '@/components/Field';
@@ -85,10 +97,21 @@ export default function SettingsScreen() {
     bumpSessions,
     memory,
     clearSessionMemory,
+    places,
+    saveWebSearch,
+    saveNimKey,
   } = useApp();
 
   const [modelSheet, setModelSheet] = useState(false);
   const [keysSheet, setKeysSheet] = useState(false);
+  const [webSheet, setWebSheet] = useState(false);
+  const [webProvider, setWebProvider] = useState<WebSearchProviderID>(settings.webSearchProvider);
+  const [webKey, setWebKey] = useState('');
+  const [webBusy, setWebBusy] = useState(false);
+  const [nimSheet, setNimSheet] = useState(false);
+  const [nimKey, setNimKey] = useState('');
+  const [nimBusy, setNimBusy] = useState(false);
+  const [nimError, setNimError] = useState<string | null>(null);
   const [modelsBusy, setModelsBusy] = useState(false);
   const [providerId, setProviderId] = useState('openai');
   const [keyValue, setKeyValue] = useState('');
@@ -157,6 +180,66 @@ export default function SettingsScreen() {
           .catch((err) => showNotice(describeError(err)));
       },
     });
+  };
+
+  const activeWebPreset = webSearchProvider(settings.webSearchProvider);
+  const webDraftPreset = webSearchProvider(webProvider);
+
+  const openWebSheet = () => {
+    setWebProvider(settings.webSearchProvider);
+    setWebKey(settings.webSearchKey ?? '');
+    setWebSheet(true);
+  };
+
+  const onSaveWebSearch = async () => {
+    if (webBusy) return;
+    setWebBusy(true);
+    try {
+      await saveWebSearch(webProvider, webKey);
+      setWebSheet(false);
+      showNotice('Zapisano wyszukiwanie w sieci. Silnik uruchamia się ponownie…');
+    } catch (err) {
+      showNotice(describeError(err));
+    } finally {
+      setWebBusy(false);
+    }
+  };
+
+  const nimHasKey = settings.nimKey.trim().length > 0;
+  const nimModelCount = models.filter((m) => m.providerID === 'nvidia').length;
+
+  const openNimSheet = () => {
+    setNimKey(settings.nimKey ?? '');
+    setNimError(null);
+    setNimSheet(true);
+  };
+
+  const onSaveNimKey = async () => {
+    if (nimBusy) return;
+    const clean = nimKey.trim();
+    if (clean.length > 0 && !clean.startsWith('nvapi-')) {
+      setNimError('Klucz NVIDIA zaczyna się od „nvapi-”. Skopiuj go z build.nvidia.com.');
+      return;
+    }
+    if (clean.length > 0 && clean.length < 20) {
+      setNimError('To nie wygląda na klucz NVIDIA. Wklej pełny klucz.');
+      return;
+    }
+    setNimBusy(true);
+    setNimError(null);
+    try {
+      await saveNimKey(clean);
+      setNimSheet(false);
+      showNotice(
+        clean.length > 0
+          ? `Zapisano klucz ${NIM_PROVIDER_NAME}. Silnik uruchamia się ponownie…`
+          : 'Usunięto klucz NVIDIA NIM. Silnik uruchamia się ponownie…',
+      );
+    } catch (err) {
+      setNimError(describeError(err));
+    } finally {
+      setNimBusy(false);
+    }
   };
 
   const onToggleBiometric = useCallback(
@@ -324,6 +407,62 @@ export default function SettingsScreen() {
           />
         </Card>
 
+        {/* WYSZUKIWANIE W SIECI */}
+        <SectionLabel>WYSZUKIWANIE W SIECI</SectionLabel>
+        <Card padded={false}>
+          <ListRow
+            icon={Globe}
+            title="Wyszukiwanie w sieci"
+            subtitle="domyślnie włączone w nowych rozmowach (w czacie możesz to zmienić osobno)"
+            right={
+              <Toggle
+                value={settings.webSearch}
+                onValueChange={(v) => {
+                  updateSettings({ webSearch: v });
+                  showNotice(v ? 'Domyślnie wyszukiwanie w sieci włączone.' : 'Domyślnie wyszukiwanie w sieci wyłączone.');
+                }}
+                accessibilityLabel="Wyszukiwanie w sieci"
+              />
+            }
+          />
+          <Divider inset={16} />
+          <ListRow
+            icon={Search}
+            title="Dostawca wyszukiwania"
+            subtitle={`${activeWebPreset.note}${settings.webSearchKey ? ' · zapisany klucz' : ''}`}
+            value={activeWebPreset.name}
+            onPress={openWebSheet}
+          />
+        </Card>
+
+        {/* NVIDIA NIM */}
+        <SectionLabel>NVIDIA NIM</SectionLabel>
+        <Card padded={false}>
+          <ListRow
+            icon={Cpu}
+            title="Klucz NVIDIA NIM"
+            subtitle={
+              nimHasKey
+                ? `zapisany lokalnie · ${nimModelCount > 0 ? `${nimModelCount} modeli w liście` : 'modele wczytają się po starcie silnika'}`
+                : 'brak klucza · modele NVIDIA nie są widoczne w czacie'
+            }
+            value={nimHasKey ? ' TAK' : 'brak'}
+            onPress={openNimSheet}
+          />
+          {nimHasKey ? (
+            <>
+              <Divider inset={16} />
+              <ListRow
+                icon={Sparkles}
+                title="Modele NVIDIA"
+                subtitle={`${NIM_MODELS.length} modeli w katalogu · ${nimModelCount} widocznych w silniku`}
+                value="Podgląd"
+                onPress={openNimSheet}
+              />
+            </>
+          ) : null}
+        </Card>
+
         {/* ROZMOWY */}
         <SectionLabel>ROZMOWY</SectionLabel>
         <Card padded={false}>
@@ -362,6 +501,18 @@ export default function SettingsScreen() {
             subtitle={`${memory.facts.length} faktów · ${Object.values(memory.sessions).filter((s) => s.summary?.trim()).length} streszczeń · profil, AGENTS.md i MEMORY.md`}
             value={memory.settings.enabled ? 'Włączona' : 'Wyłączona'}
             onPress={() => router.push('/memory')}
+          />
+        </Card>
+
+        {/* MIEJSCA */}
+        <SectionLabel>MIEJSCA</SectionLabel>
+        <Card padded={false}>
+          <ListRow
+            icon={MapPin}
+            title="Mapa i zapisane miejsca"
+            subtitle="piny zapisane lokalnie · OpenStreetMap, bez klucza API"
+            value={`${places.length}`}
+            onPress={() => router.push('/map')}
           />
         </Card>
 
@@ -434,9 +585,21 @@ export default function SettingsScreen() {
             </AppText>
           </View>
           <Divider inset={16} />
-          <ListRow icon={Shield} title="Polityka prywatności" subtitle="EVE nie zbiera niczego. Wszystko zostaje na telefonie." showChevron={false} />
+          <ListRow
+            icon={Shield}
+            title="Polityka prywatności"
+            subtitle="EVE nie zbiera niczego. Wszystko zostaje na telefonie."
+            showChevron
+            onPress={() => void Linking.openURL(`${SOURCE_URL}/blob/main/PRIVACY.md`).catch(() => {})}
+          />
           <Divider inset={16} />
-          <ListRow icon={FileText} title="Licencja MIT" subtitle="Copyright (c) 2026 Grzesi-code" showChevron={false} />
+          <ListRow
+            icon={FileText}
+            title="Licencja MIT"
+            subtitle="Copyright (c) 2026 Grzesi-code · NOTICE i znaki towarowe"
+            showChevron
+            onPress={() => void Linking.openURL(`${SOURCE_URL}/blob/main/LICENSE`).catch(() => {})}
+          />
           <Divider inset={16} />
           <ListRow
             icon={ExternalLink}
@@ -475,7 +638,7 @@ export default function SettingsScreen() {
         refreshing={modelsBusy}
       />
 
-      <Sheet visible={keysSheet} onClose={() => setKeysSheet(false)} title="Klucze providerów" subtitle="zapisane tylko w silniku na telefonie">
+      <Sheet visible={keysSheet} onClose={() => setKeysSheet(false)} title="Klucze providerów" subtitle="zapisane tylko w silniku na telefonie" scroll>
         <ScrollView style={{ maxHeight: 260 }} showsVerticalScrollIndicator={false}>
           <View style={styles.keyProviders}>
             {KEY_PROVIDERS.map((p) => {
@@ -563,6 +726,173 @@ export default function SettingsScreen() {
         </View>
         <View style={{ height: space.sm }} />
       </Sheet>
+
+      <Sheet visible={webSheet} onClose={() => setWebSheet(false)} title="Wyszukiwanie w sieci" subtitle="dostawca dla lokalnego silnika OpenCode" scroll>
+        <AppText variant="label" color={colors.textMuted} uppercase>
+          Dostawca
+        </AppText>
+        <View style={[styles.keyProviders, { marginTop: space.sm }]}>
+          {WEB_SEARCH_PROVIDERS.map((p) => {
+            const selected = p.id === webProvider;
+            return (
+              <Pressable
+                key={p.id}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                onPress={() => setWebProvider(p.id)}
+                style={[styles.keyProvider, selected ? { borderColor: colors.white, backgroundColor: colors.surfaceRaised } : null]}
+              >
+                <AppText variant="callout" weight="semibold" color={colors.text}>
+                  {p.name}
+                </AppText>
+              </Pressable>
+            );
+          })}
+        </View>
+        <AppText variant="caption" color={colors.textMuted} style={{ marginTop: space.sm }}>
+          {webDraftPreset.name}: {webDraftPreset.note}.
+        </AppText>
+
+        <AppText variant="label" color={colors.textMuted} uppercase style={{ marginTop: space.lg }}>
+          Klucz API (opcjonalny)
+        </AppText>
+        <Field
+          containerStyle={{ marginTop: space.sm }}
+          shape="box"
+          value={webKey}
+          onChangeText={setWebKey}
+          placeholder={`${webDraftPreset.name} — wklej klucz albo zostaw puste`}
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+          style={{ fontFamily: 'JetBrainsMono_400Regular', fontSize: 14 }}
+        />
+        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(webDraftPreset.helpUrl).catch(() => {})} style={[styles.helpBtn, { marginTop: space.sm, paddingHorizontal: 0 }]}>
+          <ExternalLink size={15} color={colors.accentText} strokeWidth={2} />
+          <AppText variant="caption" color={colors.accentText}>
+            Strona dostawcy / klucz API
+          </AppText>
+        </Pressable>
+        <AppText variant="caption" color={colors.textMuted} style={{ marginTop: space.xs }}>
+          Exa (domyślny) działa bez klucza. Klucz zostaje tylko na tym telefonie i trafia wyłącznie do lokalnego procesu OpenCode jako zmienna środowiskowa. Po zapisie silnik uruchomi się ponownie.
+        </AppText>
+        <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.lg, alignItems: 'center' }}>
+          <Pressable
+            accessibilityRole="button"
+            disabled={webBusy}
+            onPress={() => void onSaveWebSearch()}
+            style={[styles.saveBtn, { opacity: webBusy ? 0.5 : 1 }]}
+          >
+            <AppText variant="body" weight="semibold" color={colors.black}>
+              {webBusy ? 'Zapisuję…' : 'Zapisz i uruchom ponownie'}
+            </AppText>
+          </Pressable>
+        </View>
+        <View style={{ height: space.sm }} />
+      </Sheet>
+
+      <Sheet
+        visible={nimSheet}
+        onClose={() => setNimSheet(false)}
+        title="NVIDIA NIM"
+        subtitle="modele NVIDIA hostowane w Twoim silniku OpenCode"
+        maxHeightRatio={0.9}
+        scroll
+      >
+        <AppText variant="caption" color={colors.textMuted}>
+          Klucz API z build.nvidia.com. EVE wysyła z nim zapytania wyłącznie do endpointu{' '}
+          <AppText variant="mono" color={colors.text}>
+            integrate.api.nvidia.com
+          </AppText>{' '}
+          — bez serwerów EVE, bez pośrednika. Klucz leży tylko na tym telefonie.
+        </AppText>
+
+        <AppText variant="label" color={colors.textMuted} uppercase style={{ marginTop: space.lg }}>
+          Klucz API
+        </AppText>
+        <Field
+          containerStyle={{ marginTop: space.sm }}
+          shape="box"
+          value={nimKey}
+          onChangeText={(v) => {
+            setNimKey(v);
+            if (nimError) setNimError(null);
+          }}
+          placeholder={NIM_KEY_PLACEHOLDER}
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+          invalid={nimError != null}
+          style={{ fontFamily: 'JetBrainsMono_400Regular', fontSize: 14 }}
+        />
+        {nimError ? (
+          <AppText variant="caption" color={colors.accentText} style={{ marginTop: space.xs }}>
+            {nimError}
+          </AppText>
+        ) : null}
+        <Pressable
+          accessibilityRole="link"
+          onPress={() => void Linking.openURL(NIM_HELP_URL).catch(() => {})}
+          style={[styles.helpBtn, { marginTop: space.sm, paddingHorizontal: 0 }]}
+        >
+          <ExternalLink size={15} color={colors.accentText} strokeWidth={2} />
+          <AppText variant="caption" color={colors.accentText}>
+            Skąd wziąć klucz NVIDIA (build.nvidia.com)
+          </AppText>
+        </Pressable>
+
+        <AppText variant="label" color={colors.textMuted} uppercase style={{ marginTop: space.lg }}>
+          Modele w EVE
+        </AppText>
+        <View style={{ marginTop: space.sm, gap: space.xs }}>
+          {NIM_MODELS.map((m) => (
+            <View key={m.id} style={styles.nimModelRow}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <AppText variant="callout" color={colors.text} numberOfLines={1}>
+                  {m.name}
+                </AppText>
+                <AppText variant="mono" color={colors.textMuted} numberOfLines={1} style={{ fontSize: 11, lineHeight: 15 }}>
+                  {m.id}
+                  {m.note ? ` · ${m.note}` : ''}
+                </AppText>
+              </View>
+              <AppText
+                variant="mono"
+                color={models.some((x) => x.providerID === 'nvidia' && x.key === `nvidia/${m.id}`) ? colors.accentText : colors.textMuted}
+                style={{ fontSize: 11, lineHeight: 15 }}
+              >
+                {models.some((x) => x.providerID === 'nvidia' && x.key === `nvidia/${m.id}`) ? 'W SILNIKU' : '—'}
+              </AppText>
+            </View>
+          ))}
+        </View>
+
+        <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.lg, alignItems: 'center' }}>
+          <Pressable
+            accessibilityRole="button"
+            disabled={nimBusy}
+            onPress={() => void onSaveNimKey()}
+            style={[styles.saveBtn, { opacity: nimBusy ? 0.5 : 1 }]}
+          >
+            <AppText variant="body" weight="semibold" color={colors.black}>
+              {nimBusy ? 'Zapisuję…' : nimHasKey ? 'Zapisz klucz' : 'Zapisz i uruchom ponownie'}
+            </AppText>
+          </Pressable>
+          {nimHasKey ? (
+            <Pressable
+              accessibilityRole="button"
+              disabled={nimBusy}
+              onPress={() => setNimKey('')}
+              style={{ paddingHorizontal: space.sm, paddingVertical: space.sm }}
+            >
+              <AppText variant="body" color={colors.textMuted}>
+                Wyczyść klucz
+              </AppText>
+            </Pressable>
+          ) : null}
+        </View>
+        <View style={{ height: space.sm }} />
+      </Sheet>
     </View>
   );
 }
@@ -591,4 +921,15 @@ const styles = StyleSheet.create({
   savedRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.md },
   saveBtn: { height: 50, paddingHorizontal: 28, borderRadius: radius.pill, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
   helpBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.md, paddingVertical: 12 },
+  nimModelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingVertical: 8,
+    paddingHorizontal: space.sm,
+    borderRadius: radius.chip,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.stroke,
+  },
 });

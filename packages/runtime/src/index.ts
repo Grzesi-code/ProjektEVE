@@ -41,6 +41,8 @@ type EveRuntimeNativeModule = {
   writeMemoryFile(name: MemoryFileName, content: string): boolean;
   deleteMemoryFile(name: MemoryFileName): boolean;
   readMemoryFile(name: MemoryFileName): string | null;
+  writeOpenCodeConfig(json: string): boolean;
+  writeSearchKeys(json: string): boolean;
   getStorageSnapshot(): NativeStorageSnapshot;
   clearStorageCache(): number;
   clearStorageModels(): number;
@@ -133,6 +135,39 @@ export function readMemoryFile(name: MemoryFileName): string | null {
   const native = getNative();
   if (!native) return null;
   return native.readMemoryFile(name);
+}
+
+/**
+ * Writes EVE's generated `opencode.json` into the engine's global config dir. It selects the
+ * web search provider (e.g. `{ websearch: { provider: 'exa' } }`). Returns false outside Android.
+ */
+export function writeOpenCodeConfig(config: Record<string, unknown>): boolean {
+  const native = getNative();
+  if (!native) return false;
+  try {
+    return native.writeOpenCodeConfig(JSON.stringify(config));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Stores optional web search API keys by env var name (e.g. `{ EXA_API_KEY: '…' }`).
+ * The engine service passes them to the OpenCode process on its next start. Never logged.
+ */
+export function writeSearchKeys(keys: Record<string, string>): boolean {
+  const native = getNative();
+  if (!native) return false;
+  const clean: Record<string, string> = {};
+  for (const [name, value] of Object.entries(keys)) {
+    const trimmed = value.trim();
+    if (trimmed) clean[name] = trimmed;
+  }
+  try {
+    return native.writeSearchKeys(JSON.stringify(clean));
+  } catch {
+    return false;
+  }
 }
 
 function getNative(): EveRuntimeNativeModule | null {

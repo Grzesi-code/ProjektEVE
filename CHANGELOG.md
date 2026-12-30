@@ -8,6 +8,108 @@ Wersjonowanie od `0.2.0`: **SemVer 2.0.0 (`X.Y.Z`)** — `MAJOR` zostaje `0` do 
 poprawki błędów. Przykłady: `0.2.0` (nowe funkcje) → `0.2.1` (poprawka) → `0.3.0` (kolejny
 duży update). Szczegóły w `docs/VERSIONING.md`.
 
+## [0.6.3] - 2026-12-30
+
+Pierwsze wydanie **podpisane kluczem release** (APK z GitHuba instaluje się normalnie, bez
+klucza debug), arkusz marki w zasobach wydania i poprawki UI znalezione w testach na telefonie.
+
+### Added
+- **Podpisany release**: własny keystore (`keystore/eve-release.keystore`, PKCS12, RSA 4096,
+  alias `eve-release`, ważność do 2056) + plugin `apps/mobile/plugins/withReleaseSigning.js`,
+  który po `expo prebuild` wstrzykuje `signingConfigs.release` z `keystore.properties`
+  (plik gitignored; gdy go brak — build zostaje na kluczu debug). Instrukcja i odcisk palca:
+  `docs/RELEASE-SIGNING.md` (niepublikowane).
+- **Zasoby marki w wydaniu**: paczka `EVE-<wersja>-brand.zip` z plikami PNG/SVG z `brand/`
+  (ikona, znak, monochrom, logo poziome/pionowe, baner, arkusz marki) — do wpisów, postów
+  i motywów; README linkuje do grafiki zamiast hostingować zrzuty.
+- **Profile GitHuba**: opis, tematy, szablony zgłoszeń (`bug_report.yml`, `feature_request.yml`)
+  i szablon pull requesta; README z banerem, tabelą „co potrafi” i sekcją licencji.
+
+### Fixed
+- **Arkusze (Sheet) przycinały treść** — przy wysokości >82% ekranu przyciski na dole
+  (np. „Zapisz i uruchom ponownie” w kluczu NVIDIA NIM) schodziły poza ekran i arkusz nie
+  przewijał. `Sheet` dostał prop `scroll` (domyślnie `false`, żeby nie psuć arkusza z listą
+  modeli); przewijanie włączono dla kluczy, wyszukiwania, NVIDIA NIM i podglądu plików pamięci.
+- **Pusta lista modeli po starcie silnika** — katalog modeli buduje się kilka sekund po starcie;
+  EVE ponawia pobranie (2 s / 6 s / 15 s / 40 s), żeby selektor nie zostawał przy „0 modeli”.
+- **Pliki w załącznikach** — `base64` w `expo-document-picker` działa tylko na webie; na
+  Androidzie plik jest odczytywany z kopii w cache (`expo-file-system`), a MIME doprecyzowywany
+  po rozszerzeniu. Limit 10 MB raportuje pominięte pliki zamiast cichego zerwania.
+- Nakładka „Ładuję mapę…” znika z drzewa dostępności po wczytaniu mapy.
+
+### Changed
+- Wersja `0.6.3` (`versionCode` 9); `0.6.0`–`0.6.2` były budowane lokalnie i nie trafiły
+  do Releases — ta wersja jest pierwszą publiczną.
+
+## [0.6.2] - 2026-12-30
+
+Tryby w czacie (Sieć, Myślenie, Deep Research), pliki i lokalizacja w załącznikach, mapa z pinami,
+provider NVIDIA NIM oraz komplet dokumentów prawnych i odświeżony README.
+
+> Budowane lokalnie jako `0.6.0` i `0.6.1` (dwa APK na telefonie testowym) nie trafiły do
+> Releases — pierwszą publiczną wersją tego zestawu funkcji jest `0.6.2`.
+
+### Added
+- **Tryby w czacie** — pigułki nad polem wiadomości, zapamiętywane osobno dla każdej rozmowy
+  (`LocalConversationMeta`: `webSearch`, `thinking`, `deepResearch`):
+  - **Sieć** — realnie podłączony do silnika OpenCode: instrukcja sesji włącza/wyłącza narzędzia
+    `websearch`/`webfetch`, a wybrany dostawca jest zapisywany w `opencode.json` silnika
+    (wcześniejszy przełącznik globusa nie był podłączony do niczego).
+  - **Myślenie** — instrukcja głębokiego rozumowania przed odpowiedzią.
+  - **Deep Research** — wieloetapowe wyszukiwanie, czytanie stron i raport ze źródłami;
+    zawsze włącza Sieć. Kroki (wyszukiwania, pobrania stron) widać na żywo jako karty narzędzi.
+- **Wyszukiwanie w sieci w Ustawieniach** — globalny przełącznik domyślny, wybór dostawcy
+  (Exa domyślnie i bez klucza, Firecrawl, Tavily, Parallel, Perplexity, TinyFish) oraz opcjonalny
+  klucz API zapisywany tylko na telefonie. Klucz trafia do lokalnego procesu OpenCode jako
+  zmienna środowiskowa (`EXA_API_KEY`, `FIRECRAWL_API_KEY`, …); zmiana restartuje silnik.
+- **Pliki w załącznikach** — „Dodaj plik” (systemowy wybór dokumentów, dowolny typ, do 10 MB,
+  maks. 4 załączniki): obrazy trafiają jako zdjęcia, pozostałe pliki jako inline data z nazwą
+  i rozmiarem; wiadomość użytkownika pokazuje chip pliku.
+- **Lokalizacja w załącznikach** — „Moja lokalizacja” (GPS, uprawnienia lokalizacji w manifeście)
+  oraz „Wybierz miejsce na mapie”; do modela trafia blok tekstowy ze współrzędnymi, opcjonalną
+  nazwą i linkiem do OpenStreetMap.
+- **Mapa i zapisane miejsca** (`/map`, wejście z czatu i z Ustawień → Miejsca) — monochromatyczna
+  mapa OpenStreetMap (Leaflet w WebView, kafelki OSM, bez klucza API i bez serwerów EVE) w stylu
+  Nothing: czarne tło, białe piny, czerwień Nothing dla wybranego punktu. Dodawanie pinów przez
+  dotknięcie mapy (nazwa + notatka), usuwanie, „pokaż moją lokalizację”, tryb wyboru miejsca do
+  rozmowy. Piny są przechowywane lokalnie (`eve.places.v1`).
+- **`@eve/core`**: moduły `places.ts` (piny, walidacja, współrzędne, link OSM, blok lokalizacji),
+  `modes.ts` (tryby czatu i instrukcje sesji), `mapHtml.ts` (bezpieczny HTML mapy + skrypty
+  aktualizacji), `websearch.ts` (presety dostawców, konfiguracja silnika, zmienne kluczy),
+  `nim.ts` + `engineConfig.ts` (provider NVIDIA NIM i jeden budowniczy `opencode.json`) + testy.
+- **`@eve/opencode-adapter`**: `syncSessionInstructions` (dowolne wpisy instrukcji sesji, w tym
+  tryby), `webSearchProviders`, `webSearch`; nie-obrazkowe załączniki jako części `file`.
+- **`@eve/runtime`**: natywne `writeOpenCodeConfig` i `writeSearchKeys`; usługa silnika przekazuje
+  klucze wyszukiwania z prywatnego pliku do środowiska procesu OpenCode.
+- **NVIDIA NIM jako provider silnika** — Ustawienia → NVIDIA NIM: klucz `nvapi-…` zapisywany
+  tylko na telefonie (zmienna środowiskowa `NVIDIA_API_KEY` procesu OpenCode) i blok providera
+  `@ai-sdk/openai-compatible` z `baseURL: https://integrate.api.nvidia.com/v1` w `opencode.json`.
+  Bez klucza provider nie jest konfigurowany, więc silnik nigdy nie startuje z pustym kluczem.
+  W Ustawieniach widać listę modeli NIM i które z nich wczytał silnik.
+- Zależności natywne: `react-native-webview`, `expo-location`, `expo-document-picker`.
+
+- **Dokumenty prawne i „kruczki”**: `PRIVACY.md` (polityka prywatności: gdzie leżą dane, co
+  opuszcza telefon, uprawnienia), `SECURITY.md` (zgłaszanie luk, model zabezpieczeń, podpis
+  release), `NOTICES-OSM.md` (OpenStreetMap/ODbL, kafelki, Leaflet) oraz rozbudowany
+  `THIRD_PARTY_NOTICES.md` (silnik, ripgrep, Leaflet, kafelki OSM, fonty Inter/JetBrains Mono).
+  W Ustawieniach → O aplikacji linki do polityki prywatności i licencji prowadzą do repozytorium.
+
+### Changed
+- Wersja `0.6.2` (nowe funkcje; `versionCode` 8).
+- README przepisyany pod minimalisticzny, konkretny profil na GitHubie: baner marki, tabela
+  „co potrafi”, sekcje instalacji, prywatności, budowania, licencji i znaków towarowych.
+- Komunikat o błędzie przy zatrzymanym strumieniu i ponawianie działają też dla załączników.
+- Lista pinów: usuwanie pinezki wymaga potwierdzenia (dawniało się jednym dotknięciem).
+
+### Fixed
+- **Pliki w załącznikach nie docierały do modelu** — `base64` w `expo-document-picker` istnieje
+  tylko na webie; na Androidzie plik jest teraz odczytywany z kopii w cache przez
+  `expo-file-system` (`File.base64()`), a MIME doprecyzowywany po rozszerzeniu pliku.
+- **Pusta lista modeli po starcie silnika** — katalog modeli buduje się kilka sekund po starcie,
+  więc pierwszy `model.list` potrafił zwrócić 0 i selektor modeli zostawał przy „0 modeli”.
+  EVE ponawia pobranie katalogu (2 s / 6 s / 15 s / 40 s), dopóki lista nie się wypełni.
+- Nakładka „Ładuję mapę…” znika z drzewa dostępności po wczytaniu mapy (nie zaśmieca talkbacka).
+
 ## [0.5.0] - 2026-12-30
 
 Historia czatów w panelu danych: rozmiar, liczba rozmów i wiadomości, eksport oraz usuwanie.

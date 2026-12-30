@@ -9,5 +9,13 @@ third-party executables as native libraries (not stored in this repository):
   Andrew Gallant. Dual-licensed under MIT or the Unlicense.
   Source: https://github.com/BurntSushi/ripgrep
 
+Runtime-fetched assets (not bundled, loaded only when the feature is used):
+
+- **Leaflet 1.9.4** — BSD-2-Clause, loaded from `unpkg.com` by the map screen.
+- **OpenStreetMap raster tiles** — © OpenStreetMap contributors, ODbL 1.0; the map shows the
+  required attribution. Details and tile-usage policy: [`NOTICES-OSM.md`](NOTICES-OSM.md).
+- **Inter** and **JetBrains Mono** fonts — SIL Open Font License 1.1 (bundled via
+  `@expo-google-fonts/*`).
+
 The npm dependencies bundled into the JavaScript build retain their own licenses; see the
 respective packages in `node_modules`.

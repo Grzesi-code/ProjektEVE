@@ -214,9 +214,9 @@ export function mapToolPart(content: ApiContent, index: number): ToolPart {
   };
 }
 
-const PART_ORDER: Record<MessagePart['type'], number> = { reasoning: 0, tool: 1, text: 2, image: 3 };
+const PART_ORDER: Record<MessagePart['type'], number> = { reasoning: 0, tool: 1, text: 2, image: 3, file: 4 };
 
-/** Same reading order as the chat reducer: reasoning → tools → text → images. */
+/** Same reading order as the chat reducer: reasoning → tools → text → images → files. */
 export function sortPartsForDisplay(parts: MessagePart[]): MessagePart[] {
   return [...parts].sort((a, b) => PART_ORDER[a.type] - PART_ORDER[b.type]);
 }
@@ -231,9 +231,14 @@ export function mapMessages(apiMessages: ApiMessage[]): Message[] {
       const text = m.text?.trim();
       if (text) parts.push({ type: 'text', id: 'text', text: m.text! });
       (m.files ?? []).forEach((f, i) => {
-        if (!f.mime?.startsWith('image/')) return;
-        const uri = f.uri ?? f.source?.uri ?? (f.data ? `data:${f.mime};base64,${f.data}` : undefined);
-        if (uri) parts.push({ type: 'image', id: `img-${i}`, uri, mime: f.mime });
+        const mime = f.mime ?? '';
+        if (mime.startsWith('image/')) {
+          const uri = f.uri ?? f.source?.uri ?? (f.data ? `data:${mime};base64,${f.data}` : undefined);
+          if (uri) parts.push({ type: 'image', id: `img-${i}`, uri, mime });
+          return;
+        }
+        // Non-image files: show a compact chip with the file name (the content stays in the engine).
+        parts.push({ type: 'file', id: `file-${i}`, name: f.name ?? 'plik', mime: mime || 'application/octet-stream' });
       });
       out.push({ id: m.id, role: 'user', parts, createdAt, status: 'complete' });
     } else if (m.type === 'assistant') {

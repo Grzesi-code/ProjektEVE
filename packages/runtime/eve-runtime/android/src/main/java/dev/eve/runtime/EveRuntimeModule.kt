@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import org.json.JSONObject
 import java.io.File
 
 /** JS bridge for the EVE engine foreground service (see `@eve/runtime`). */
@@ -237,6 +238,63 @@ class EveRuntimeModule : Module() {
         )
       } catch (_: Throwable) {
         context.stopService(Intent(context, EveEngineService::class.java))
+      }
+      true
+    }
+
+    /**
+     * Writes EVE's generated `opencode.json` (web search provider selection) into the engine's
+     * global OpenCode config directory. The content must be a JSON object.
+     */
+    Function("writeOpenCodeConfig") { json: String ->
+      val parsed = JSONObject(json) // throws on malformed input; caught by the JS caller
+      val configDir = File(File(File(File(context().filesDir, "engine"), "home"), ".config"), "opencode")
+      configDir.mkdirs()
+      val target = File(configDir, "opencode.json")
+      val tmp = File(configDir, "opencode.json.tmp")
+      tmp.writeText(parsed.toString(2), Charsets.UTF_8)
+      if (target.exists()) target.delete()
+      if (!tmp.renameTo(target)) {
+        target.writeText(parsed.toString(2), Charsets.UTF_8)
+        tmp.delete()
+      }
+      true
+    }
+
+    /**
+     * Stores optional provider API keys (env name → secret) in `<filesDir>/engine/search-keys.json`.
+     * EveEngineService reads this file before launching the engine and passes the keys as env vars.
+     * Only the known provider env var names are accepted so the file can never inject arbitrary env.
+     */
+    Function("writeSearchKeys") { json: String ->
+      val parsed = JSONObject(json)
+      val allowed = setOf(
+        "EXA_API_KEY",
+        "FIRECRAWL_API_KEY",
+        "TAVILY_API_KEY",
+        "PERPLEXITY_API_KEY",
+        "PARALLEL_API_KEY",
+        "TINYFISH_API_KEY",
+        "NVIDIA_API_KEY",
+      )
+      val clean = JSONObject()
+      for (name in allowed) {
+        val value = parsed.optString(name, "").trim()
+        if (value.isNotEmpty()) clean.put(name, value)
+      }
+      val engineRoot = File(context().filesDir, "engine")
+      engineRoot.mkdirs()
+      val target = File(engineRoot, "search-keys.json")
+      if (clean.length() == 0) {
+        if (target.exists()) target.delete()
+      } else {
+        val tmp = File(engineRoot, "search-keys.json.tmp")
+        tmp.writeText(clean.toString(), Charsets.UTF_8)
+        if (target.exists()) target.delete()
+        if (!tmp.renameTo(target)) {
+          target.writeText(clean.toString(), Charsets.UTF_8)
+          tmp.delete()
+        }
       }
       true
     }

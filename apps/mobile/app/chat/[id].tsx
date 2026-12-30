@@ -4,6 +4,7 @@ import {
   Image,
   PanResponder,
   Pressable,
+  ScrollView,
   StyleSheet,
   TextInput,
   View,
@@ -13,7 +14,10 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
+import * as DocumentPicker from 'expo-document-picker';
+import { File as FsFile } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
+import * as Location from 'expo-location';
 import {
   ArrowLeft,
   ArrowUp,
@@ -21,14 +25,18 @@ import {
   Camera,
   Check,
   Copy,
+  FilePlus,
+  FileText,
   Globe,
   ImagePlus,
+  MapPin,
   MoreHorizontal,
   Plus,
   RefreshCw,
   Sparkles,
   Square,
   Star,
+  Telescope,
   Trash2,
   Wrench,
   X,
@@ -50,8 +58,11 @@ import {
   useKeyboardHeight,
 } from '@eve/ui';
 import {
+  formatCoords,
+  resolveChatModes,
   shortModelName,
   type Attachment,
+  type FilePart,
   type Message,
   type MessagePart,
   type ModelInfo,
@@ -66,6 +77,50 @@ import { useApp } from '@/state/AppProvider';
 import { useChat } from '@/state/useChat';
 
 const MAX_ATTACHMENTS = 4;
+/** Inline (base64) files sent to the model must stay reasonably small. */
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const LOCATION_MIME = 'application/vnd.eve.location';
+
+function newAttachmentID(): string {
+  return `att_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+}
+
+const MIME_BY_EXT: Record<string, string> = {
+  txt: 'text/plain',
+  md: 'text/markdown',
+  csv: 'text/csv',
+  json: 'application/json',
+  xml: 'application/xml',
+  html: 'text/html',
+  htm: 'text/html',
+  pdf: 'application/pdf',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+};
+
+/** Some providers report `application/octet-stream` (or nothing) for documents; refine by extension. */
+function guessMime(name: string, reported?: string | null): string {
+  const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase();
+  const byExt = ext ? MIME_BY_EXT[ext] : undefined;
+  if (!reported || reported === 'application/octet-stream') return byExt ?? 'application/octet-stream';
+  return reported;
+}
+
+function formatBytes(bytes: number | undefined): string {
+  if (!bytes || bytes <= 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} kB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 export default function ChatScreen() {
   const router = useRouter();
@@ -84,15 +139,45 @@ export default function ChatScreen() {
     defaultModel,
     settings,
     setModelKey,
-    updateSettings,
     refreshModels,
     showNotice,
     setLocalMeta,
     bumpSessions,
     memory,
     clearSessionMemory,
+    pendingLocation,
+    setPendingLocation,
   } = useApp();
   const { state, loading, send, stop, retry, reload, memoryBusy, summarizeNow } = useChat(sessionID);
+
+  // Per-chat modes (web search defaults to the global setting; the rest are off until toggled).
+  const chatMeta = settings.localMeta[sessionID];
+  const modes = useMemo(() => resolveChatModes(chatMeta, settings.webSearch), [chatMeta, settings.webSearch]);
+  const toggleMode = useCallback(
+    (key: 'webSearch' | 'thinking' | 'deepResearch') => {
+      haptic('select');
+      if (key === 'deepResearch') {
+        const next = !modes.deepResearch;
+        setLocalMeta(sessionID, next ? { deepResearch: true, webSearch: true } : { deepResearch: false });
+        showNotice(next ? 'Deep Research włączony — model wykona wiele wyszukiwań i przygotuje raport.' : 'Deep Research wyłączony.');
+      } else if (key === 'webSearch') {
+        const next = !modes.webSearch;
+        setLocalMeta(sessionID, modes.deepResearch ? { deepResearch: false, webSearch: next } : { webSearch: next });
+        showNotice(
+          next
+            ? 'Wyszukiwanie w sieci włączone dla tej rozmowy.'
+            : modes.deepResearch
+              ? 'Wyszukiwanie w sieci i Deep Research wyłączone.'
+              : 'Wyszukiwanie w sieci wyłączone dla tej rozmowy.',
+        );
+      } else {
+        const next = !modes.thinking;
+        setLocalMeta(sessionID, { thinking: next });
+        showNotice(next ? 'Myślenie włączone — model najpierw przeanalizuje problem.' : 'Myślenie wyłączone.');
+      }
+    },
+    [modes, sessionID, setLocalMeta, showNotice],
+  );
 
   const [title, setTitle] = useState('Rozmowa');
   const [favorite, setFavorite] = useState(false);
@@ -277,7 +362,8 @@ export default function ChatScreen() {
       if (!asset.base64) continue;
       const mime = asset.mimeType ?? 'image/jpeg';
       next.push({
-        id: `att_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
+        id: newAttachmentID(),
+        kind: 'image',
         uri: `data:${mime};base64,${asset.base64}`,
         mime,
         name: asset.fileName ?? `zdjecie.${mime.split('/')[1] ?? 'jpg'}`,
@@ -293,6 +379,117 @@ export default function ChatScreen() {
     setAttachments((prev) => [...prev, ...next].slice(0, MAX_ATTACHMENTS));
     setAttachSheet(false);
   };
+
+  /** Document picker: any file type; images become pictures, everything else an inline document. */
+  const pickFile = async () => {
+    try {
+      const remaining = MAX_ATTACHMENTS - attachments.length;
+      if (remaining <= 0) {
+        showNotice(`Możesz dodać maksymalnie ${MAX_ATTACHMENTS} załączniki.`);
+        return;
+      }
+      // `base64` is a web-only option of expo-document-picker; on Android we read the cached copy ourselves.
+      const result = await DocumentPicker.getDocumentAsync({
+        type: '*/*',
+        multiple: true,
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled) return;
+      const next: Attachment[] = [];
+      let skippedSize = 0;
+      let skippedRead = 0;
+      for (const asset of result.assets.slice(0, remaining)) {
+        if (asset.size !== undefined && asset.size > MAX_FILE_BYTES) {
+          skippedSize++;
+          continue;
+        }
+        let base64: string | undefined;
+        let size = asset.size;
+        try {
+          const file = new FsFile(asset.uri);
+          if (size === undefined) size = file.size ?? undefined;
+          if (size !== undefined && size > MAX_FILE_BYTES) {
+            skippedSize++;
+            continue;
+          }
+          base64 = await file.base64();
+        } catch {
+          base64 = undefined;
+        }
+        if (!base64) {
+          skippedRead++;
+          continue;
+        }
+        const mime = guessMime(asset.name, asset.mimeType);
+        const isImage = mime.startsWith('image/');
+        next.push({
+          id: newAttachmentID(),
+          kind: isImage ? 'image' : 'file',
+          uri: isImage ? `data:${mime};base64,${base64}` : asset.uri,
+          mime,
+          name: asset.name,
+          data: base64,
+          size,
+        });
+      }
+      if (skippedSize > 0) showNotice(`Pominięto ${skippedSize} plik(i) większe niż 10 MB.`);
+      else if (skippedRead > 0) showNotice('Nie udało się odczytać wybranego pliku.');
+      if (next.length === 0) return;
+      setAttachments((prev) => [...prev, ...next].slice(0, MAX_ATTACHMENTS));
+      setAttachSheet(false);
+    } catch (err) {
+      showNotice(err instanceof Error ? err.message : 'Nie udało się wybrać pliku.');
+    }
+  };
+
+  /** Shares the current GPS position as a chat attachment (no reverse geocoding, no EVE server). */
+  const shareMyLocation = async () => {
+    try {
+      if (attachments.length >= MAX_ATTACHMENTS) {
+        showNotice(`Możesz dodać maksymalnie ${MAX_ATTACHMENTS} załączniki.`);
+        return;
+      }
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (!perm.granted) {
+        showNotice('Brak dostępu do lokalizacji. Włącz go w ustawieniach Androida.');
+        return;
+      }
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const lat = Number(pos.coords.latitude.toFixed(6));
+      const lon = Number(pos.coords.longitude.toFixed(6));
+      setAttachments((prev) =>
+        prev.length >= MAX_ATTACHMENTS
+          ? prev
+          : [...prev, { id: newAttachmentID(), kind: 'location', uri: '', mime: LOCATION_MIME, lat, lon }],
+      );
+      setAttachSheet(false);
+    } catch {
+      showNotice('Nie udało się ustalić lokalizacji. Spróbuj ponownie.');
+    }
+  };
+
+  // A location picked on the map screen arrives here and is attached to the pending message.
+  useEffect(() => {
+    if (!pendingLocation) return;
+    const name = pendingLocation.name?.trim() || undefined;
+    setAttachments((prev) =>
+      prev.length >= MAX_ATTACHMENTS
+        ? prev
+        : [
+            ...prev,
+            {
+              id: newAttachmentID(),
+              kind: 'location',
+              uri: '',
+              mime: LOCATION_MIME,
+              name,
+              lat: pendingLocation.lat,
+              lon: pendingLocation.lon,
+            },
+          ],
+    );
+    setPendingLocation(null);
+  }, [pendingLocation, setPendingLocation]);
 
   const copyText = async (value: string) => {
     try {
@@ -480,22 +677,87 @@ export default function ChatScreen() {
 
       <View style={[styles.composerWrap, { paddingBottom: Math.max(insets.bottom, 8) }]}>
         <View style={styles.composer}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.modesRow}
+            style={styles.modesScroll}
+          >
+            <Pill
+              icon={Globe}
+              label="Sieć"
+              size="sm"
+              selected={modes.webSearch}
+              onPress={() => toggleMode('webSearch')}
+              testID="mode-websearch"
+            />
+            <Pill
+              icon={Brain}
+              label="Myślenie"
+              size="sm"
+              selected={modes.thinking}
+              onPress={() => toggleMode('thinking')}
+              testID="mode-thinking"
+            />
+            <Pill
+              icon={Telescope}
+              label="Deep Research"
+              size="sm"
+              selected={modes.deepResearch}
+              onPress={() => toggleMode('deepResearch')}
+              testID="mode-research"
+            />
+          </ScrollView>
+
           {attachments.length > 0 ? (
             <View style={styles.thumbs}>
-              {attachments.map((a) => (
-                <View key={a.id} style={styles.thumbWrap}>
-                  <Image source={{ uri: a.uri }} style={styles.thumb} resizeMode="cover" />
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Usuń zdjęcie"
-                    hitSlop={8}
-                    onPress={() => setAttachments((prev) => prev.filter((x) => x.id !== a.id))}
-                    style={styles.thumbRemove}
-                  >
-                    <X size={12} color={colors.white} strokeWidth={2.6} />
-                  </Pressable>
-                </View>
-              ))}
+              {attachments.map((a) => {
+                const remove = () => setAttachments((prev) => prev.filter((x) => x.id !== a.id));
+                if (a.kind === 'location') {
+                  const label = a.name?.trim() || formatCoords(a.lat ?? 0, a.lon ?? 0);
+                  return (
+                    <View key={a.id} style={styles.attachChip}>
+                      <MapPin size={14} color={colors.accentText} strokeWidth={2} />
+                      <AppText variant="caption" color={colors.text} numberOfLines={1} style={{ maxWidth: 150 }}>
+                        {label}
+                      </AppText>
+                      <Pressable accessibilityRole="button" accessibilityLabel="Usuń lokalizację" hitSlop={8} onPress={remove}>
+                        <X size={14} color={colors.textMuted} strokeWidth={2.4} />
+                      </Pressable>
+                    </View>
+                  );
+                }
+                if (a.kind === 'file') {
+                  const size = formatBytes(a.size);
+                  return (
+                    <View key={a.id} style={styles.attachChip}>
+                      <FileText size={14} color={colors.text} strokeWidth={2} />
+                      <AppText variant="caption" color={colors.text} numberOfLines={1} style={{ maxWidth: 140 }}>
+                        {a.name ?? 'plik'}
+                        {size ? ` · ${size}` : ''}
+                      </AppText>
+                      <Pressable accessibilityRole="button" accessibilityLabel="Usuń plik" hitSlop={8} onPress={remove}>
+                        <X size={14} color={colors.textMuted} strokeWidth={2.4} />
+                      </Pressable>
+                    </View>
+                  );
+                }
+                return (
+                  <View key={a.id} style={styles.thumbWrap}>
+                    <Image source={{ uri: a.uri }} style={styles.thumb} resizeMode="cover" />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Usuń zdjęcie"
+                      hitSlop={8}
+                      onPress={remove}
+                      style={styles.thumbRemove}
+                    >
+                      <X size={12} color={colors.white} strokeWidth={2.6} />
+                    </Pressable>
+                  </View>
+                );
+              })}
             </View>
           ) : null}
 
@@ -513,7 +775,7 @@ export default function ChatScreen() {
           />
 
           <View style={styles.composerRow}>
-            <CircleButton icon={Plus} accessibilityLabel="Dodaj zdjęcie" size={40} iconSize={20} onPress={() => setAttachSheet(true)} disabled={!adapter || streaming} />
+            <CircleButton icon={Plus} accessibilityLabel="Dodaj załącznik" size={40} iconSize={20} onPress={() => setAttachSheet(true)} disabled={!adapter || streaming} />
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Model: ${modelLabel}. Zmień model`}
@@ -528,20 +790,6 @@ export default function ChatScreen() {
                 {modelLabel}
               </AppText>
             </Pressable>
-            <Pressable
-              accessibilityRole="switch"
-              accessibilityState={{ checked: settings.webSearch }}
-              accessibilityLabel={settings.webSearch ? 'Wyszukiwanie w sieci włączone' : 'Wyszukiwanie w sieci wyłączone'}
-              onPress={() => {
-                haptic('select');
-                updateSettings({ webSearch: !settings.webSearch });
-                showNotice(settings.webSearch ? 'Wyszukiwanie w sieci wyłączone.' : 'Wyszukiwanie w sieci włączone.');
-              }}
-              style={[styles.roundToggle, settings.webSearch ? { borderColor: colors.accent, backgroundColor: colors.accentSoft } : null]}
-            >
-              <Globe size={18} color={settings.webSearch ? colors.accentText : colors.textMuted} strokeWidth={2} />
-            </Pressable>
-
             <View style={{ flex: 1 }} />
 
             {streaming ? (
@@ -583,13 +831,23 @@ export default function ChatScreen() {
       />
 
       {/* Attachments */}
-      <Sheet visible={attachSheet} onClose={() => setAttachSheet(false)} title="Dodaj zdjęcie" subtitle={`${attachments.length} z ${MAX_ATTACHMENTS} wybranych`}>
+      <Sheet visible={attachSheet} onClose={() => setAttachSheet(false)} title="Dodaj do rozmowy" subtitle={`${attachments.length} z ${MAX_ATTACHMENTS} załączników`}>
         <View style={{ gap: space.sm }}>
           <AttachOption icon={Camera} label="Zrób zdjęcie" onPress={() => { setAttachSheet(false); void takePhoto(); }} />
           <AttachOption icon={ImagePlus} label="Wybierz z galerii" onPress={() => { setAttachSheet(false); void pickFromLibrary(); }} />
+          <AttachOption icon={FilePlus} label="Dodaj plik" onPress={() => { setAttachSheet(false); void pickFile(); }} />
+          <AttachOption icon={MapPin} label="Moja lokalizacja" onPress={() => { setAttachSheet(false); void shareMyLocation(); }} />
+          <AttachOption
+            icon={MapPin}
+            label="Wybierz miejsce na mapie"
+            onPress={() => {
+              setAttachSheet(false);
+              router.push('/map?pick=1');
+            }}
+          />
         </View>
         <AppText variant="caption" color={colors.textMuted} style={{ marginTop: space.md }}>
-          Zdjęcia są wysyłane tylko do wybranego przez Ciebie providera modelu. EVE ich nie przechowuje poza rozmową na telefonie.
+          Zdjęcia, pliki (do 10 MB) i lokalizacja są wysyłane tylko do wybranego przez Ciebie providera modelu. EVE nie przechowuje ich na swoich serwerach — bo ich nie ma.
         </AppText>
       </Sheet>
 
@@ -708,6 +966,7 @@ function MessageBubble({
   if (message.role === 'user') {
     const texts = message.parts.filter((p): p is TextPart => p.type === 'text');
     const images = message.parts.filter((p): p is MessagePart & { type: 'image'; uri: string; mime: string } => p.type === 'image');
+    const files = message.parts.filter((p): p is FilePart => p.type === 'file');
     const failed = message.status === 'error';
     return (
       <View style={styles.userWrap}>
@@ -716,6 +975,18 @@ function MessageBubble({
             <View style={styles.userImages}>
               {images.map((img) => (
                 <Image key={img.id} source={{ uri: img.uri }} style={styles.userImage} resizeMode="cover" />
+              ))}
+            </View>
+          ) : null}
+          {files.length > 0 ? (
+            <View style={styles.userImages}>
+              {files.map((f) => (
+                <View key={f.id} style={styles.userFileChip}>
+                  <FileText size={14} color={colors.textMuted} strokeWidth={2} />
+                  <AppText variant="caption" color={colors.text} numberOfLines={1} style={{ maxWidth: 190 }}>
+                    {f.name}
+                  </AppText>
+                </View>
               ))}
             </View>
           ) : null}
@@ -960,9 +1231,35 @@ const styles = StyleSheet.create({
     paddingTop: space.sm,
     paddingBottom: space.sm,
   },
-  thumbs: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, paddingHorizontal: space.xs, paddingBottom: space.sm },
+  modesScroll: { marginBottom: space.xs },
+  modesRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.xs, paddingVertical: 2 },
+  thumbs: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm, paddingHorizontal: space.xs, paddingBottom: space.sm },
+  attachChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 36,
+    paddingLeft: 10,
+    paddingRight: 8,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: colors.stroke,
+  },
   thumbWrap: { width: 56, height: 56 },
   thumb: { width: 56, height: 56, borderRadius: 12, backgroundColor: colors.surfaceRaised },
+  userFileChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radius.chip,
+    backgroundColor: colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: colors.stroke,
+    maxWidth: '100%',
+  },
   thumbRemove: {
     position: 'absolute',
     top: -6,

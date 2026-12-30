@@ -427,7 +427,7 @@ export default function MemoryScreen() {
         </AppText>
       </ScrollView>
 
-      <Sheet visible={fileSheet !== null} onClose={() => setFileSheet(null)} title={fileSheet ?? 'Plik pamięci'} subtitle="podgląd · generowany automatycznie" maxHeightRatio={0.86}>
+      <Sheet visible={fileSheet !== null} onClose={() => setFileSheet(null)} title={fileSheet ?? 'Plik pamięci'} subtitle="podgląd · generowany automatycznie" maxHeightRatio={0.86} scroll>
         <ScrollView style={{ maxHeight: 480 }} showsVerticalScrollIndicator={false}>
           <View style={styles.filePreview}>
             <AppText variant="code" color={colors.text} selectable>

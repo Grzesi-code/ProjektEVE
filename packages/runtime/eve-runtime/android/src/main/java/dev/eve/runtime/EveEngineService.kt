@@ -205,6 +205,29 @@ class EveEngineService : Service() {
         env["OPENCODE_RIPGREP_PATH"] = ripgrep.absolutePath
       }
 
+      // Optional web search provider keys (Exa, Firecrawl, Tavily, Perplexity, Parallel, TinyFish).
+      // Stored by the JS layer in the app's private engine dir; never logged.
+      val searchKeysFile = File(engineRoot, "search-keys.json")
+      if (searchKeysFile.exists()) {
+        try {
+          val keys = org.json.JSONObject(searchKeysFile.readText(Charsets.UTF_8))
+          val allowed = listOf(
+            "EXA_API_KEY",
+            "FIRECRAWL_API_KEY",
+            "TAVILY_API_KEY",
+            "PERPLEXITY_API_KEY",
+            "PARALLEL_API_KEY",
+            "TINYFISH_API_KEY",
+          )
+          for (name in allowed) {
+            val value = keys.optString(name, "").trim()
+            if (value.isNotEmpty()) env[name] = value
+          }
+        } catch (_: Throwable) {
+          // ignore malformed key file — web search still works with keyless providers
+        }
+      }
+
       val proc = builder.start()
       process = proc
       pid = pidOf(proc)

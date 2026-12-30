@@ -1,0 +1,58 @@
+name: Zgłoszenie błędu
+description: Coś się wykrzacza, zacina albo nie zgadza się z dokumentacją
+title: "[błąd]: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Dziękujemy! EVE działa na telefonie, więc doprecyzowanie sprzętu bardzo pomaga.
+        **Nie dołączaj kluczy API, zrzutów rozmów ani swoich danych** — czyść logi.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: Co się stało?
+      description: Zrzut ekranu lub opis; jeśli możesz, wklej fragment logu z `ReactNativeJS`.
+      placeholder: EVE zawiesiła się przy…
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Jak odtworzyć?
+      placeholder: |
+        1. Otwórz czat
+        2. Włącz tryb Deep Research
+        3. Wyślij wiadomość ze zdjęciem
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Wersja EVE
+      description: Ustawienia → O aplikacji → APLIKACJA
+      placeholder: 0.6.3
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Telefon i Android
+      placeholder: Samsung S23, Android 15, arm64
+    validations:
+      required: true
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Status silnika (Ustawienia → Silnik)
+      options:
+        - działa
+        - zatrzymany
+        - błąd startu
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Prywatność
+      options:
+        - label: Usunąłem/am klucze API i dane z zrzutów
+          required: true

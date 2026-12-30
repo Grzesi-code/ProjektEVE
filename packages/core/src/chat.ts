@@ -35,10 +35,16 @@ function nextID(prefix: string): string {
 }
 
 /** Optimistically add the user's message before the engine confirms it. */
-export function addUserMessage(state: ChatState, text: string, images: { uri: string; mime: string }[] = []): ChatState {
+export function addUserMessage(
+  state: ChatState,
+  text: string,
+  images: { uri: string; mime: string }[] = [],
+  files: { name: string; mime: string; size?: number }[] = [],
+): ChatState {
   const parts: MessagePart[] = [];
   if (text.trim().length > 0) parts.push({ type: 'text', id: nextID('part'), text });
   for (const img of images) parts.push({ type: 'image', id: nextID('part'), uri: img.uri, mime: img.mime });
+  for (const file of files) parts.push({ type: 'file', id: nextID('part'), name: file.name, mime: file.mime, size: file.size });
   const message: Message = {
     id: nextID('local'),
     role: 'user',
@@ -260,9 +266,9 @@ function finalizeTools(parts: MessagePart[]): MessagePart[] {
   return parts.map((p) => (p.type === 'tool' && p.status === 'running' ? { ...p, status: 'completed' as const } : p));
 }
 
-/** Stable order: reasoning, tools, text, images (reading order of an assistant turn). */
+/** Stable order: reasoning, tools, text, images, files (reading order of a turn). */
 function sortParts(parts: MessagePart[]): MessagePart[] {
-  const order: Record<MessagePart['type'], number> = { reasoning: 0, tool: 1, text: 2, image: 3 };
+  const order: Record<MessagePart['type'], number> = { reasoning: 0, tool: 1, text: 2, image: 3, file: 4 };
   // Array.prototype.sort is stable, so insertion order is kept within a type.
   return [...parts].sort((a, b) => order[a.type] - order[b.type]);
 }
@@ -276,8 +282,15 @@ export function sortMessages(messages: Message[]): Message[] {
   return [...messages].sort((a, b) => a.createdAt - b.createdAt);
 }
 
-/** Local, UI-only rename / favourite / delete helpers (the engine has no favourite flag). */
-export type LocalConversationMeta = { favorite?: boolean; customTitle?: string };
+/** Local, UI-only rename / favourite / delete / chat-mode helpers (the engine has no such flags). */
+export type LocalConversationMeta = {
+  favorite?: boolean;
+  customTitle?: string;
+  /** per-chat toggles; `undefined` means "use the global default" for web search, off for the rest */
+  webSearch?: boolean;
+  thinking?: boolean;
+  deepResearch?: boolean;
+};
 
 export function applyLocalMeta(summary: ConversationSummary, meta: LocalConversationMeta | undefined): ConversationSummary {
   if (!meta) return summary;

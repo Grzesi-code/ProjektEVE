@@ -19,6 +19,10 @@ packages/runtime/eve-runtime/android/.gradle/
 *.aab
 *.keystore
 !debug.keystore
+# release signing material never belongs in git
+keystore/
+keystore.properties
+*.jks
 
 # local engine binary (downloaded/pinned, not in git)
 *.so
@@ -32,6 +36,12 @@ docs/
 .env
 .env.*
 *.log
+# API keys and local secrets never belong in git (the phone keeps them in its private app dir)
+nvapi-*
+*.nvapi
+secrets.json
+*.pem
+*.p12
 .DS_Store
 Thumbs.db
 coverage/

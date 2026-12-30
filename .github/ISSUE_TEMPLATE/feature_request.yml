@@ -1,0 +1,45 @@
+name: Pomysł na funkcję
+description: Czego brakuje Ci w EVE, a pasuje do zasad projektu (lokalnie, bez kont, bez telemetrii)
+title: "[feature]: "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Zasady EVE: wszystko lokalnie na telefonie, zero serwerów EVE, zero kont i telemetrii.
+        Funkcji wymagających hostingu albo konta nie przyjmemy.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Jaki problem rozwiązuje funkcja?
+      placeholder: Jako użytkownik chcę…, żeby…
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Jak sobie wyobrażasz realizację?
+      placeholder: Przycisk w…, karta w…, zapis lokalnie w…
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Obszar
+      options:
+        - czat / wiadomości
+        - tryby (Sieć, Myślenie, Deep Research)
+        - załączniki / mapa / lokalizacja
+        - pamięć i persona
+        - ustawienia / dane
+        - silnik / wydajność
+        - inne
+  - type: checkboxes
+    id: check
+    attributes:
+      label: Zasady
+      options:
+        - label: Funkcja nie wymaga serwera EVE, konta ani płatności
+          required: true
+        - label: Nie łamie zasady „OpenCode to backend, a EVE to klient czatu”
+          required: true

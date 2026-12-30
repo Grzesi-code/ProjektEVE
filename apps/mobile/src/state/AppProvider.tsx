@@ -4,19 +4,31 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetch as expoFetch } from 'expo/fetch';
 import type { FontScale } from '@eve/ui';
 import {
+  addPlace as addPlaceCore,
+  buildEngineConfig,
   DEFAULT_MEMORY,
+  DEFAULT_WEB_SEARCH_PROVIDER,
   defaultModel as pickDefaultModel,
+  isWebSearchProviderID,
   mergeFacts,
+  nimKeyEnv,
   normalizeMemoryState,
+  normalizePlaces,
+  removePlace as removePlaceCore,
   renderAgentsMd,
   renderMemoryMd,
+  updatePlace as updatePlaceCore,
+  webSearchKeyEnv,
   type EngineStatus,
   type LocalConversationMeta,
   type MemoryProfile,
   type MemorySettings,
   type MemoryState,
   type ModelInfo,
+  type PlaceInput,
+  type SavedPlace,
   type SessionMemory,
+  type WebSearchProviderID,
 } from '@eve/core';
 import { createOpenCodeAdapter, describeError, type ConnectionState, type CredentialInfo, type OpenCodeAdapter } from '@eve/opencode-adapter';
 import {
@@ -27,17 +39,27 @@ import {
   stopEngine as stopNativeEngine,
   toEngineInfo,
   writeMemoryFile,
+  writeOpenCodeConfig,
+  writeSearchKeys,
   type EngineSnapshot,
 } from '@eve/runtime';
 
 const SETTINGS_KEY = 'eve.settings.v1';
 const MEMORY_KEY = 'eve.memory.v1';
+const PLACES_KEY = 'eve.places.v1';
 
 export type Settings = {
   onboarded: boolean;
   fontScale: FontScale;
   modelKey?: string;
+  /** global default for the per-chat web search toggle */
   webSearch: boolean;
+  /** web search provider selected for the local OpenCode engine (default: Exa) */
+  webSearchProvider: WebSearchProviderID;
+  /** optional API key for the selected provider; stored only on this phone */
+  webSearchKey: string;
+  /** optional NVIDIA NIM key (NVIDIA-hosted models through the local engine); phone only */
+  nimKey: string;
   biometric: boolean;
   /** Horizontal swipe across a conversation returns to the chat list. */
   swipeBack: boolean;
@@ -48,10 +70,16 @@ const DEFAULT_SETTINGS: Settings = {
   onboarded: false,
   fontScale: 'default',
   webSearch: true,
+  webSearchProvider: DEFAULT_WEB_SEARCH_PROVIDER,
+  webSearchKey: '',
+  nimKey: '',
   biometric: false,
   swipeBack: true,
   localMeta: {},
 };
+
+/** A location picked on the map, waiting to be attached to the chat that opened it. */
+export type PickedLocation = { lat: number; lon: number; name?: string };
 
 const STREAMING_FETCH = expoFetch as unknown as typeof globalThis.fetch;
 
@@ -74,6 +102,18 @@ type AppContextValue = {
   setSessionMemory: (sessionID: string, patch: Partial<SessionMemory>) => void;
   /** clear one chat's short-term memory, or every chat's when sessionID is omitted */
   clearSessionMemory: (sessionID?: string) => void;
+  /** saved map pins, stored locally */
+  places: SavedPlace[];
+  savePlace: (input: PlaceInput) => SavedPlace;
+  editPlace: (id: string, patch: { name?: string; note?: string }) => void;
+  deletePlace: (id: string) => void;
+  /** location picked on the map screen, consumed by the chat screen */
+  pendingLocation: PickedLocation | null;
+  setPendingLocation: (location: PickedLocation | null) => void;
+  /** saves the web search provider + optional key and restarts the engine so it picks them up */
+  saveWebSearch: (provider: WebSearchProviderID, key: string) => Promise<void>;
+  /** saves the NVIDIA NIM key (empty clears it) and restarts the engine so the provider appears */
+  saveNimKey: (key: string) => Promise<void>;
   engine: EngineSnapshot;
   engineBusy: boolean;
   startEngine: () => Promise<void>;
@@ -115,12 +155,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [memory, setMemory] = useState<MemoryState>(DEFAULT_MEMORY);
   const memoryRef = useRef(memory);
   memoryRef.current = memory;
+  const [places, setPlaces] = useState<SavedPlace[]>([]);
+  const placesRef = useRef(places);
+  placesRef.current = places;
+  const [pendingLocation, setPendingLocation] = useState<PickedLocation | null>(null);
 
   const [engine, setEngine] = useState<EngineSnapshot>(INITIAL_ENGINE);
+  const engineRef = useRef(engine);
+  engineRef.current = engine;
   const [engineBusy, setEngineBusy] = useState(false);
   const [adapter, setAdapter] = useState<OpenCodeAdapter | null>(null);
   const [connection, setConnection] = useState<ConnectionState | 'offline'>('offline');
   const [models, setModels] = useState<ModelInfo[]>([]);
+  const modelsRef = useRef(models);
+  modelsRef.current = models;
   const [providerNames, setProviderNames] = useState<Record<string, string>>({});
   const [credentials, setCredentials] = useState<CredentialInfo[]>([]);
   const [sessionsVersion, setSessionsVersion] = useState(0);
@@ -128,6 +176,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const adapterRef = useRef<OpenCodeAdapter | null>(null);
   const startingRef = useRef(false);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** pending "model catalog not ready yet" retries after an engine start */
+  const warmupTimers = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+  const clearModelWarmup = useCallback(() => {
+    for (const timer of warmupTimers.current) clearTimeout(timer);
+    warmupTimers.current = [];
+  }, []);
 
   const bumpSessions = useCallback(() => setSessionsVersion((v) => v + 1), []);
 
@@ -156,6 +210,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return next;
     });
   }, []);
+
+  const commitPlaces = useCallback((updater: (prev: SavedPlace[]) => SavedPlace[]) => {
+    setPlaces((prev) => {
+      const next = normalizePlaces(updater(prev));
+      placesRef.current = next;
+      void AsyncStorage.setItem(PLACES_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  }, []);
+
+  const savePlace = useCallback(
+    (input: PlaceInput): SavedPlace => {
+      const result = addPlaceCore(placesRef.current, input);
+      commitPlaces(() => result.places);
+      return result.place;
+    },
+    [commitPlaces],
+  );
+
+  const editPlace = useCallback(
+    (id: string, patch: { name?: string; note?: string }) => {
+      commitPlaces((prev) => updatePlaceCore(prev, id, patch));
+    },
+    [commitPlaces],
+  );
+
+  const deletePlace = useCallback(
+    (id: string) => {
+      commitPlaces((prev) => removePlaceCore(prev, id));
+    },
+    [commitPlaces],
+  );
 
   const commitMemory = useCallback((updater: (prev: MemoryState) => MemoryState) => {
     setMemory((prev) => {
@@ -270,6 +356,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [showNotice]);
 
+  /**
+   * The engine fills its model catalog a moment after it starts, so the very first `model.list`
+   * right after boot can legitimately come back empty. Retry a few times instead of leaving the
+   * model picker stuck at "0 modeli" until the user refreshes by hand.
+   */
+  const scheduleModelWarmup = useCallback(() => {
+    clearModelWarmup();
+    for (const delay of [2000, 6000, 15000, 40000]) {
+      const timer = setTimeout(async () => {
+        const a = adapterRef.current;
+        if (!a || modelsRef.current.length > 0) return;
+        try {
+          const res = await a.listModels();
+          if (res.models.length > 0) {
+            setModels(res.models);
+            setProviderNames(res.providerNames);
+          }
+        } catch {
+          // the engine may be restarting; a later timer (or a manual refresh) picks it up
+        }
+      }, delay);
+      warmupTimers.current.push(timer);
+    }
+  }, [clearModelWarmup]);
+
   const refreshCredentials = useCallback(async () => {
     const a = adapterRef.current;
     if (!a) return;
@@ -281,11 +392,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [showNotice]);
 
   const teardownAdapter = useCallback(() => {
+    clearModelWarmup();
     adapterRef.current?.stop();
     adapterRef.current = null;
     setAdapter(null);
     setConnection('offline');
-  }, []);
+  }, [clearModelWarmup]);
 
   /** Engine is up: create the adapter, start SSE, load models. */
   const onEngineUp = useCallback(
@@ -308,8 +420,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       } catch (err) {
         showNotice(describeError(err));
       }
+      if (modelsRef.current.length === 0) scheduleModelWarmup();
     },
-    [showNotice, teardownAdapter],
+    [scheduleModelWarmup, showNotice, teardownAdapter],
   );
 
   const startEngine = useCallback(async () => {
@@ -362,6 +475,46 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [teardownAdapter]);
 
+  /**
+   * Writes the engine config (web search provider + optional NVIDIA NIM block) and the provider
+   * keys file, then restarts a running engine so it picks the changes up.
+   */
+  const writeEngineFiles = useCallback(
+    (provider: WebSearchProviderID, webKey: string, nimKey: string) => {
+      const cleanWeb = webKey.trim();
+      const cleanNim = nimKey.trim();
+      writeOpenCodeConfig(buildEngineConfig({ webSearch: provider, nim: cleanNim.length > 0 }));
+      writeSearchKeys({ ...webSearchKeyEnv(provider, cleanWeb), ...nimKeyEnv(cleanNim) });
+    },
+    [],
+  );
+
+  const saveWebSearch = useCallback(
+    async (provider: WebSearchProviderID, key: string) => {
+      const cleanKey = key.trim();
+      writeEngineFiles(provider, cleanKey, settingsRef.current.nimKey);
+      updateSettings({ webSearchProvider: provider, webSearchKey: cleanKey });
+      if (engineRef.current.status === 'running') {
+        await restartEngine();
+      }
+    },
+    [restartEngine, updateSettings, writeEngineFiles],
+  );
+
+  const saveNimKey = useCallback(
+    async (key: string) => {
+      const cleanKey = key.trim();
+      const current = settingsRef.current;
+      writeEngineFiles(current.webSearchProvider, current.webSearchKey, cleanKey);
+      updateSettings({ nimKey: cleanKey });
+      if (engineRef.current.status === 'running') {
+        await restartEngine();
+        await refreshModels();
+      }
+    },
+    [refreshModels, restartEngine, updateSettings, writeEngineFiles],
+  );
+
   const setModelKey = useCallback((key: string) => updateSettings({ modelKey: key }), [updateSettings]);
 
   const saveKey = useCallback(
@@ -395,7 +548,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const raw = await AsyncStorage.getItem(SETTINGS_KEY);
         if (raw) {
           const parsed = JSON.parse(raw) as Partial<Settings>;
-          loadedSettings = { ...DEFAULT_SETTINGS, ...parsed, localMeta: parsed.localMeta ?? {} };
+          loadedSettings = {
+            ...DEFAULT_SETTINGS,
+            ...parsed,
+            webSearchProvider: isWebSearchProviderID(parsed.webSearchProvider) ? parsed.webSearchProvider : DEFAULT_WEB_SEARCH_PROVIDER,
+            webSearchKey: typeof parsed.webSearchKey === 'string' ? parsed.webSearchKey : '',
+            nimKey: typeof parsed.nimKey === 'string' ? parsed.nimKey : '',
+            localMeta: parsed.localMeta ?? {},
+          };
         }
       } catch {
         // corrupted settings → defaults
@@ -407,15 +567,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
       } catch {
         // corrupted memory → defaults
       }
+      let loadedPlaces: SavedPlace[] = [];
+      try {
+        const rawPlaces = await AsyncStorage.getItem(PLACES_KEY);
+        if (rawPlaces) loadedPlaces = normalizePlaces(JSON.parse(rawPlaces));
+      } catch {
+        // corrupted places → empty map
+      }
+      // The engine must know the web search provider, optional provider keys and the NIM
+      // provider block before it starts.
+      try {
+        writeEngineFiles(loadedSettings.webSearchProvider, loadedSettings.webSearchKey, loadedSettings.nimKey);
+      } catch (err) {
+        console.warn('[eve/engine] config sync failed', err);
+      }
       if (cancelled) return;
       setSettings(loadedSettings);
       setMemory(loadedMemory);
       memoryRef.current = loadedMemory;
+      setPlaces(loadedPlaces);
+      placesRef.current = loadedPlaces;
       setReady(true);
     })();
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Keep the engine's global AGENTS.md / MEMORY.md in sync with the in-app memory.
@@ -478,6 +655,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addExtractedFacts,
       setSessionMemory,
       clearSessionMemory,
+      places,
+      savePlace,
+      editPlace,
+      deletePlace,
+      pendingLocation,
+      setPendingLocation,
+      saveWebSearch,
+      saveNimKey,
       engine: { ...engine, ...engineInfo },
       engineBusy,
       startEngine,
@@ -502,7 +687,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [
       ready, settings, updateSettings, setLocalMeta, memory, updateMemoryProfile, updateMemorySettings, addMemoryFact,
       removeMemoryFact, toggleMemoryFactPin, clearMemoryFacts, clearMemoryProfile, addExtractedFacts, setSessionMemory,
-      clearSessionMemory, engine, engineInfo, engineBusy, startEngine, restartEngine, stopEngine,
+      clearSessionMemory, places, savePlace, editPlace, deletePlace, pendingLocation, saveWebSearch,
+      engine, engineInfo, engineBusy, startEngine, restartEngine, stopEngine,
       adapter, connection, models, providerNames, credentials, refreshModels, refreshCredentials, defaultModel, setModelKey,
       saveKey, removeCredential, sessionsVersion, bumpSessions, notice, showNotice,
     ],

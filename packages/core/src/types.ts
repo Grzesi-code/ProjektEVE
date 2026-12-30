@@ -40,14 +40,21 @@ export type EngineInfo = {
 
 export type Attachment = {
   id: string;
+  /** image / document file / shared location */
+  kind?: 'image' | 'file' | 'location';
   /** local uri, used for the thumbnail in the UI */
   uri: string;
   mime: string;
   name?: string;
-  /** base64 payload sent to the engine (images only) */
+  /** base64 payload sent to the engine (images and files) */
   data?: string;
+  /** file size in bytes, for the attachment chip */
+  size?: number;
   width?: number;
   height?: number;
+  /** coordinates for `kind: 'location'` attachments */
+  lat?: number;
+  lon?: number;
 };
 
 export type ToolCallStatus = 'pending' | 'running' | 'completed' | 'error';
@@ -66,8 +73,10 @@ export type ToolPart = {
   error?: string;
 };
 export type ImagePart = { type: 'image'; id: string; uri: string; mime: string };
+/** A non-image file attached to a user message (the engine keeps the content, the UI keeps name/mime). */
+export type FilePart = { type: 'file'; id: string; name: string; mime: string; size?: number };
 
-export type MessagePart = TextPart | ReasoningPart | ToolPart | ImagePart;
+export type MessagePart = TextPart | ReasoningPart | ToolPart | ImagePart | FilePart;
 
 export type MessageRole = 'user' | 'assistant';
 export type MessageStatus = 'streaming' | 'complete' | 'error' | 'aborted';
