@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   FlatList,
   Image,
@@ -857,23 +857,61 @@ export default function ChatScreen() {
       />
 
       {/* Attachments */}
-      <Sheet visible={attachSheet} onClose={() => setAttachSheet(false)} title="Dodaj do rozmowy" subtitle={`${attachments.length} z ${MAX_ATTACHMENTS} załączników`}>
-        <View style={{ gap: space.sm }}>
-          <AttachOption icon={Camera} label="Zrób zdjęcie" onPress={() => { setAttachSheet(false); void takePhoto(); }} />
-          <AttachOption icon={ImagePlus} label="Wybierz z galerii" onPress={() => { setAttachSheet(false); void pickFromLibrary(); }} />
-          <AttachOption icon={FilePlus} label="Dodaj plik" onPress={() => { setAttachSheet(false); void pickFile(); }} />
-          <AttachOption icon={MapPin} label="Moja lokalizacja" onPress={() => { setAttachSheet(false); void shareMyLocation(); }} />
-          <AttachOption
-            icon={MapPin}
-            label="Wybierz miejsce na mapie"
-            onPress={() => {
-              setAttachSheet(false);
-              router.push('/map?pick=1');
-            }}
-          />
+      <Sheet
+        visible={attachSheet}
+        onClose={() => setAttachSheet(false)}
+        title="Dodaj do rozmowy"
+        subtitle={attachments.length > 0 ? `${attachments.length} z ${MAX_ATTACHMENTS} załączników gotowych` : `możesz dodać do ${MAX_ATTACHMENTS}`}
+      >
+        <View style={{ gap: space.lg }}>
+          <AttachSection title="Aparat i galeria">
+            <View style={{ gap: space.sm }}>
+              <AttachOption icon={Camera} label="Zrób zdjęcie" description="Aparat — zdjęcie trafia od razu do modelu." onPress={() => { setAttachSheet(false); void takePhoto(); }} />
+              <AttachOption icon={ImagePlus} label="Wybierz z galerii" description="Kilka zdjęć na raz." onPress={() => { setAttachSheet(false); void pickFromLibrary(); }} />
+            </View>
+          </AttachSection>
+          <AttachSection title="Pliki">
+            <AttachOption
+              icon={FilePlus}
+              label="Dodaj plik"
+              description="PDF-y, dokumenty, archiwa… do 600 MB; powyżej 50 MB pytamy przed wysłaniem."
+              onPress={() => { setAttachSheet(false); void pickFile(); }}
+            />
+          </AttachSection>
+          <AttachSection title="Lokalizacja">
+            <View style={{ gap: space.sm }}>
+              <AttachOption
+                icon={MapPin}
+                label="Moja lokalizacja"
+                description="Aktualne GPS — same współrzędne, bez odwrotnej geokodowania."
+                onPress={() => { setAttachSheet(false); void shareMyLocation(); }}
+              />
+              <AttachOption
+                icon={MapPin}
+                label="Wybierz miejsce na mapie"
+                description="Pin postawiony ręcznie na mapie EVE."
+                onPress={() => {
+                  setAttachSheet(false);
+                  router.push('/map?pick=1');
+                }}
+              />
+            </View>
+          </AttachSection>
+          {attachments.length > 0 ? (
+            <AttachOption
+              icon={Trash2}
+              tone="danger"
+              label={`Usuń wszystkie (${attachments.length})`}
+              description="Wyczyść listę załączników przed wysłaniem."
+              onPress={() => {
+                setAttachments([]);
+                setAttachSheet(false);
+              }}
+            />
+          ) : null}
         </View>
         <AppText variant="caption" color={colors.textMuted} style={{ marginTop: space.md }}>
-          Zdjęcia, pliki (do 600 MB; powyżej 50 MB pytamy przed wysłaniem) i lokalizacja lecą tylko do wybranego przez Ciebie providera modelu. EVE nie przechowuje ich na swoich serwerach — bo ich nie ma.
+          Zdjęcia, pliki i lokalizacja lecą tylko do wybranego przez Ciebie providera modelu. EVE nie przechowuje ich na swoich serwerach — bo ich nie ma.
         </AppText>
       </Sheet>
 
@@ -955,22 +993,55 @@ function hasAssistantText(message: Message | undefined): boolean {
   return message.parts.some((p) => p.type === 'text' && p.text.trim().length > 0);
 }
 
-function AttachOption({ icon: Icon, label, onPress, tone }: { icon: LucideIcon; label: string; onPress: () => void; tone?: 'danger' }) {
+function AttachOption({
+  icon: Icon,
+  label,
+  description,
+  onPress,
+  tone,
+}: {
+  icon: LucideIcon;
+  label: string;
+  description?: string;
+  onPress: () => void;
+  tone?: 'danger';
+}) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={description ? `${label}. ${description}` : label}
       onPress={() => {
         haptic('light');
         onPress();
       }}
       style={({ pressed }) => [styles.option, tone === 'danger' ? { borderColor: colors.accent } : null, pressed ? { backgroundColor: colors.surface } : null]}
     >
-      <Icon size={19} color={tone === 'danger' ? colors.accentText : colors.text} strokeWidth={2} />
-      <AppText variant="body" weight="medium" color={tone === 'danger' ? colors.accentText : colors.text}>
-        {label}
-      </AppText>
+      <View style={[styles.optionIcon, tone === 'danger' ? { borderColor: colors.accentSoft } : null]}>
+        <Icon size={18} color={tone === 'danger' ? colors.accentText : colors.text} strokeWidth={2} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <AppText variant="body" weight="medium" color={tone === 'danger' ? colors.accentText : colors.text}>
+          {label}
+        </AppText>
+        {description ? (
+          <AppText variant="caption" color={colors.textMuted} style={{ fontSize: 12, lineHeight: 17, marginTop: 1 }}>
+            {description}
+          </AppText>
+        ) : null}
+      </View>
     </Pressable>
+  );
+}
+
+/** Grouped section inside the attachment sheet. */
+function AttachSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={{ gap: space.sm }}>
+      <AppText variant="label" color={colors.textFaint} uppercase style={{ marginLeft: 4 }}>
+        {title}
+      </AppText>
+      {children}
+    </View>
   );
 }
 
@@ -1339,11 +1410,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.md,
     minHeight: 54,
-    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.md,
     borderRadius: radius.cardSmall,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.stroke,
+  },
+  optionIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: colors.stroke,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   renameSave: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
 });

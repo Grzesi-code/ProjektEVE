@@ -8,6 +8,32 @@ Wersjonowanie od `0.2.0`: **SemVer 2.0.0 (`X.Y.Z`)** — `MAJOR` zostaje `0` do 
 poprawki błędów. Przykłady: `0.2.0` (nowe funkcje) → `0.2.1` (poprawka) → `0.3.0` (kolejny
 duży update). Szczegóły w `docs/VERSIONING.md`.
 
+## [0.6.6] - 2026-12-30
+
+Bogate karty w czacie (jak answer-cards w ChatGPT) + nowoczesniejszy markdown + czytelniejszy panel załączników.
+
+### Added
+- **Protokół kart `eve-card`** — model może wpleść w odpowiedź blok JSON w ogrodzeniu
+  ```` ```eve-card ```` , a EVE renderuje go jako **natywną kartę** (żadnego HTML-a ani WebView —
+  wzorzec „prebuilt answer card”: model podaje kilka tokenów danych, wygląd należy do EVE).
+  Katalog startowy: `weather` (temperatura, odczuwalna, min/maks, opady, ikona pogody, podsumowanie
+  i timestamp — jak karta pogody w ChatGPT), `file` (plik: nazwa, rozmiar, notka), `location`
+  (miejsce: nazwa, współrzędne, notka), `stats` (rząd kafelków metryk z hintami i tonami
+  ok/warn/accent) oraz `note` (dowolna karta tytuł+tekst z badge).
+- **Instrukcja katalogu w AGENTS.md** — zasady używania kart (rozsądnie, bez wymyślonych danych,
+  karta uzupełnia tekst) żyją w `packages/core/src/cards.ts`, obok parsera, więc nie mogą się rozjechać.
+- **Odporność na byle jakiego modelu** — nieprawidłowy JSON renderuje się jako zwykły blok kodu;
+  niedomknięta karta podczas streamingu pokazuje dyskretny skeleton „KARTA…”.
+- **Testy protokołu** (`packages/core/test/cards.test.ts`): aliasy ikon, liczby jako stringi,
+  out-of-range koordynaty, limit 6 kafelków, błeki JSON-a i obecnność instrukcji w AGENTS.md.
+
+### Changed
+- **Markdown jak z ChatGPT**: tabele (nagłówek + wiersze z hairline'ami), listy zagnieżdżone
+  (poziomy wcięć) i **listy zadań** z checkboxami (`- [ ]` / `- [x]`).
+- **Panel załączników w czacie** — sekcje („Aparat i galeria”, „Pliki”, „Lokalizacja”), ikony w
+  kontenerach, opisy każdej opcji (limity 600 MB / 50 MB widoczne od razu), podtytuł z licznikiem
+  gotowych załączników i opcja „Usuń wszystkie (n)”, gdy lista nie jest pusta.
+
 ## [0.6.5] - 2026-12-30
 
 Hotfix klucza NVIDIA NIM: błąd 401 przy każdej rozmowie z modelem NVIDIA.
