@@ -7,8 +7,65 @@ Wszystkie istotne zmiany w projekcie EVE. Format oparty na
 
 ## [Unreleased]
 
+## [0.1.0-alpha.2] — 2026-12-30
+
+Pierwsza działająca wersja: lokalny silnik OpenCode na telefonie + czat + klucze providerów.
+
 ### Added
-- (planowane) fundament monorepo i pierwsze połączenie z OpenCode — `0.1.0-alpha.2`
+- **Monorepo pnpm** (`apps/mobile`, `packages/core`, `packages/opencode-adapter`,
+  `packages/runtime`, `packages/ui`), licencja MIT, `.gitignore` (m.in. `docs/` poza repo),
+  skrypt `pnpm check:mcp` pilnujący niezależności rdzenia od MCP i braku hostingu EVE.
+- **`@eve/core`** — typy domenowe (rozmowy, wiadomości, części: tekst / reasoning / narzędzie /
+  obraz), czysty reducer czatu (`applyAdapterEvent`, optymistyczna wiadomość użytkownika,
+  resync), pomocnicze funkcje listy rozmów, wyszukiwania, filtrów i modeli; testy jednostkowe.
+- **`@eve/opencode-adapter`** — jedyne miejsce importujące `@opencode/client` 2.7.0:
+  sesje, historia wiadomości, prompt (z załącznikami), stop (`session.interrupt`), zmiana
+  modelu, modele i providerzy, klucze (`credential.*`), strumień SSE `/api/event`
+  z automatycznym ponownym łączeniem i backoffem, mapowanie zdarzeń v2 (tekst, reasoning,
+  narzędzia, błędy, `session.idle`) oraz resync po zakończeniu tury i po powrocie połączenia.
+- **`@eve/runtime`** — moduł natywny Expo (Kotlin): usługa pierwszoplanowa
+  `EveEngineService` (`specialUse`) uruchamiająca `libopencode.so serve --hostname 127.0.0.1`
+  z losowym hasłem, danymi w prywatnym katalogu aplikacji, logiem bez hasła i akcją
+  „Zatrzymaj” w powiadomieniu; wrapper TS start/stop/restart z próbami kolejnych portów
+  (4097–4099) i sprawdzaniem `/api/info`.
+- **`@eve/ui`** — design system w stylu Nothing OS: tokeny (czarne tło, biel, czerwień Nothing,
+  pigułki, promienie, typografia Inter + JetBrains Mono), `AppText`, `CircleButton`, `Pill`,
+  `Chip`, `Card`, `ListRow`, `Toggle`, `DotMatrix` / `TypingDots`, `Sheet`, `Screen` /
+  `Header` / `EmptyState`, renderer markdown (nagłówki, listy, cytaty, kod inline i bloki
+  z kopiowaniem), motyw skalujący czcionkę, haptyka.
+- **Aplikacja `apps/mobile`** (Expo 58, React Native 0.88, Expo Router):
+  - onboarding (powitanie, start silnika z live statusem, klucz providera lub pominięcie,
+    wybór modelu, podsumowanie),
+  - lista rozmów z wyszukiwaniem, filtrami, ulubionymi, zmianą nazwy i usuwaniem,
+  - czat: streaming, zwijane „myślenie”, karty narzędzi, markdown, kopiowanie, ponawianie,
+    stop, zmiana modelu, zdjęcia (aparat / galeria, do 4, base64), przełącznik web search,
+    pasek ponownego łączenia, kompozytor z auto-wysokością,
+  - ustawienia: silnik (restart / stop / PID), domyślny model, klucze providerów, odświeżanie
+    modeli, eksport rozmów do JSON (SAF), usuwanie wszystkich rozmów, rozmiar czcionki,
+    blokada biometryczna, informacje o aplikacji,
+  - adapter aplikacji (`expo/fetch` jako strumieniowy transport SSE), zapis ustawień
+    w AsyncStorage, motyw i splash.
+- **Android** — `libopencode.so` (arm64-v8a, OpenCode 2.7.0) pakowany jako biblioteka natywna,
+  `extractNativeLibs=true`, ruch cleartext tylko do `127.0.0.1`.
+
+### Changed
+- README opisuje stan `0.1.0-alpha.2`, strukturę repo i sposób budowania APK.
+- Wersja pakietów: `0.1.0-alpha.2`.
+
+### Verified
+- Spike A na urządzeniu z Androidem 16 (arm64): binarka OpenCode 2.7.0 startuje bez roota
+  i Linuksa, `/api/info` odpowiada 200 z Basic auth, prompt do `opencode/big-pickle`
+  streamuje odpowiedź.
+- Test integracyjny adaptera (vitest, przez `adb forward`) na żywym silniku: pełna tura
+  rozmowy ze streamem i resync, zmiana nazwy, zapis i usunięcie klucza, usunięcie sesji.
+- APK debug na telefonie z Androidem 16 (arm64): onboarding, start wbudowanego silnika na
+  `127.0.0.1:4097` (z automatycznym przejściem na 4098, gdy port jest zajęty), rozmowa
+  z „Eloooo” przez darmowy model (streaming, „myślenie”, tytuł rozmowy nadany przez silnik)
+  oraz lista rozmów z poprawnym modelem i czasem.
+
+### Known issues
+- APK wydania jest podpisywany debugowym keystore (własny keystore i F-Droid — później).
+- Głos, pamięć / instrukcje własne, projekty, generowanie obrazów i opcjonalne MCP — po 0.1.
 
 ## [0.1.0-alpha.1] — 2026-12-29
 
@@ -65,5 +122,6 @@ Pierwsze wydanie: plan i research, jeszcze bez kodu aplikacji.
 - *(historia tego samego dnia)* przejście przez kierunek „EVE Cloud” (odrzucony —
   użytkownik nie chce nic hostować) do kierunku finalnego: lokalny OpenCode na Androidzie.
 
-[Unreleased]: https://example.invalid/eve/compare/v0.1.0-alpha.1...HEAD
-[0.1.0-alpha.1]: https://example.invalid/eve/releases/tag/v0.1.0-alpha.1
+[Unreleased]: https://github.com/Grzesi-code/ProjektEVE/compare/v0.1.0-alpha.2...HEAD
+[0.1.0-alpha.2]: https://github.com/Grzesi-code/ProjektEVE/releases/tag/v0.1.0-alpha.2
+[0.1.0-alpha.1]: https://github.com/Grzesi-code/ProjektEVE/releases/tag/v0.1.0-alpha.1

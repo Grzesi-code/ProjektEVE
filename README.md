@@ -1,80 +1,116 @@
 # EVE
 
-**Status: `0.1.0-alpha.1` — plan i research (jeszcze bez kodu)**
+**Status: `0.1.0-alpha.2` — pierwsza działająca wersja (silnik + czat + BYOK)**
 
 EVE to **otwartoźródłowa (MIT) aplikacja-asystent AI na telefon** — działa jak ChatGPT /
-Gemini, ale zamiast serwerów OpenAI gada z **Twoim własnym OpenCode**, który działa
+Gemini, ale zamiast serwerów OpenAI rozmawia z **Twoim własnym OpenCode**, który działa
 **lokalnie na telefonie**:
 
 ```text
-Telefon (EVE) → OpenCode na telefonie (localhost) → model (Twój klucz providera) → odpowiedź
+Telefon (EVE) → OpenCode na telefonie (127.0.0.1) → model (Twój klucz providera albo model lokalny) → odpowiedź
 ```
 
 Pytasz o cokolwiek: wyjaśnienia, pisanie tekstów, tłumaczenia, planowanie, pomysły,
-analiza zdjęć, wyszukiwanie w sieci. Bez konta, bez chmury EVE, bez subskrypcji,
-bez telemetrii, bez parowania z laptopem.
+analiza zdjęć. Bez konta, bez chmury EVE, bez subskrypcji, bez telemetrii, bez parowania
+z laptopem.
 
 > **To NIE jest aplikacja do programowania.** Bez terminala, gita, repozytoriów, edytora
 > kodu, diffów. To codzienny asystent — nie IDE.
 
 ## Zasady
 
-- **Zero hostingu po stronie EVE.** Nie ma serwerów EVE, kont, subskrypcji IAP/Stripe, telemetrii.
+- **Zero hostingu po stronie EVE.** Nie ma serwerów EVE, kont, subskrypcji IAP, telemetrii.
 - **Wszystko lokalnie na telefonie.** Rozmowy, historia, klucze providerów i silnik (OpenCode)
-  siedzą w prywatnym storage aplikacji. Na zewnątrz wychodzą tylko zapytania do providera modelu
-  (albo nic, jeśli używasz lokalnego modelu).
+  siedzą w prywatnym katalogu aplikacji. Na zewnątrz wychodzą tylko zapytania do wybranego
+  przez Ciebie providera modelu (albo nic, jeśli używasz modelu lokalnego).
 - **OpenCode = backend.** Ta sama rola, jaką serwery OpenAI pełnią dla aplikacji ChatGPT.
+- **Tylko Android.** iOS nie jest wspierany.
 - **MIT.** Kod, buildy, APK — na GitHubie; bez „open core”.
 
-## Dokumentacja
+## Co działa w `0.1.0-alpha.2`
 
-| Dokument | Co zawiera |
-|---|---|
-| [docs/PLAN.md](docs/PLAN.md) | Szczegółowy plan: wizja, zakres 0.1, architektura, ekrany, roadmapa zadań, testy, ryzyka |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Jak OpenCode jest backendem lokalnie na Androidzie (natywny build Bionic bez Linuksa lub fallback w proot; `opencode serve` na 127.0.0.1), modele (BYOK / lokalny model), opcjonalny „mój OpenCode” na własnym serwerze |
-| [docs/RESEARCH.md](docs/RESEARCH.md) | Research: istniejące aplikacje, OpenCode V2 (API, klient, SDK, push, głos), uruchamianie OpenCode na Androidzie, porównanie stacków, bezpieczeństwo |
-| [docs/MCP-INDEPENDENCE.md](docs/MCP-INDEPENDENCE.md) | Niezależność od MCP: rdzeń działa bez MCP, MCP może być opcjonalnym dodatkiem, jak to pilnujemy |
-| [docs/VERSIONING.md](docs/VERSIONING.md) | Zasady wersjonowania (SemVer, kanały alpha/beta/stable, build numbers, changelog) |
-| [CHANGELOG.md](CHANGELOG.md) | Historia zmian |
+- **Wbudowany silnik** — OpenCode 2.7.0 (natywna binarka aarch64, Bionic, bez Linuksa)
+  uruchamiany jako usługa pierwszoplanowa Androida i nasłuchujący wyłącznie na `127.0.0.1`
+  z losowym hasłem na start. Bez roota, bez Termuxa.
+- **Onboarding** — ekran powitalny, start silnika, klucz providera (opcjonalny), wybór modelu.
+  Darmowy model **Big Pickle** (OpenCode Zen) działa od razu, bez żadnego klucza.
+- **Rozmowy** — lista z wyszukiwaniem i filtrami (Wszystkie / Ulubione / Dzisiaj),
+  ulubione, zmiana nazwy, usuwanie, nowa rozmowa.
+- **Czat** — streaming na żywo (tekst, „myślenie”, użyte narzędzia), markdown z blokami kodu
+  i kopiowaniem, zatrzymywanie generowania, ponawianie, zmiana modelu, zdjęcia z aparatu
+  lub galerii, przełącznik wyszukiwania w sieci.
+- **Klucze providerów (BYOK)** — OpenAI, Anthropic, Google, OpenRouter, OpenCode Zen;
+  zapisywane tylko w lokalnym silniku, nigdy nie logowane.
+- **Ustawienia** — status silnika (restart / stop), domyślny model, klucze, odświeżanie listy
+  modeli, eksport rozmów do JSON, usuwanie wszystkich rozmów, rozmiar czcionki, blokada
+  biometryczna, informacje o aplikacji.
+- **Wygląd** — styl Nothing OS: czarne tło, białe pismo, czerwień Nothing jako akcent,
+  pigułki, okrągłe przyciski, matryce kropek, Inter + JetBrains Mono.
 
-## W skrócie
+## Czego jeszcze nie ma (plan na `0.1.0`)
 
-- **Czym jest teraz:** plan i research, wersja `0.1.0-alpha.1`.
-- **Produkt:** codzienny asystent AI w telefonie (chat jak ChatGPT/Gemini), open source MIT,
-  na bazie OpenCode jako lokalnego backendu.
-- **Platforma:** **tylko Android** (iOS nie jest wspierany).
-- **Stack:** Expo / React Native + TypeScript, monorepo pnpm, adapter do `@opencode/client`,
-  OpenCode jako natywna binarka aarch64 (Bionic, bez Linuksa) albo fallback w proot,
-  `opencode serve` na `127.0.0.1`.
-- **Pierwszy cel (`0.1.0`):** start lokalnego OpenCode, onboarding z kluczem providera,
-  lista rozmów, czat na żywo (streaming, reasoning), wybór modelu, historia, markdown,
-  obrazy w promptach, wyszukiwanie w sieci (jeśli skonfigurowane), ustawienia, biometria.
-- **Po 0.1:** głos, pamięć/instrukcje własne, projekty, generowanie obrazów, integracje
-  telefonu, opcjonalne MCP.
+- głos (dyktowanie i czytanie odpowiedzi),
+- pamięć / własne instrukcje, projekty, generowanie obrazów,
+- integracje z telefonem, opcjonalne MCP (rdzeń nigdy go nie wymaga),
+- podpisany keystore wydania i publikacja w F-Droid.
 
-## Planowana struktura repo
+## Struktura repo
 
 ```text
 Projekt EVE/
-├─ LICENSE                # MIT
+├─ LICENSE                 # MIT
 ├─ README.md
 ├─ CHANGELOG.md
-├─ docs/
-│  ├─ PLAN.md
-│  ├─ ARCHITECTURE.md
-│  ├─ RESEARCH.md
-│  ├─ VERSIONING.md
-│  └─ MCP-INDEPENDENCE.md
 ├─ apps/
-│  └─ mobile/            # aplikacja Expo (tylko Android)
+│  └─ mobile/              # aplikacja Expo / React Native (tylko Android, Expo Router)
 ├─ packages/
-│  ├─ core/              # domena: rozmowy, wiadomości, załączniki, modele
-│  ├─ opencode-adapter/  # JEDYNE miejsce importujące @opencode/client
-│  ├─ runtime/           # (Android) osadzony Linux + Bun + OpenCode, start/stop/aktualizacja
-│  └─ ui/                # komponenty wspólne
-└─ scripts/              # check-mcp-independence itd.
+│  ├─ core/                # domena: rozmowy, wiadomości, modele, reducer czatu (czysty TS)
+│  ├─ opencode-adapter/    # JEDYNE miejsce importujące @opencode/client (REST + SSE)
+│  ├─ runtime/             # moduł natywny Expo (Kotlin): usługa silnika + wrapper TS
+│  └─ ui/                  # design system EVE (tokeny, komponenty, markdown)
+└─ scripts/                # check-mcp-independence.mjs (ochrona rdzenia przed MCP)
 ```
+
+## Stack
+
+- Expo 58 / React Native 0.88 / React 19 / TypeScript, monorepo pnpm.
+- `@opencode/client` 2.7.0 (tylko klient promise — REST + SSE `/api/event`).
+- OpenCode 2.7.0 jako binarka `libopencode.so` (arm64-v8a) w APK; silnik startuje jako
+  `FOREGROUND_SERVICE_TYPE_SPECIAL_USE` i zatrzymuje się razem z aplikacją.
+- Bez NDK, bez Linuksa, bez proot w tej wersji.
+
+## Budowanie z kodu
+
+Wymagania: Node 20+, pnpm, JDK 17, Android SDK (platforma 36, build-tools 36).
+
+```bash
+pnpm install
+
+# 1. Binarka OpenCode dla Androida (arm64, Bionic) — nie jest w repo.
+#    Umieść ją jako:
+#    packages/runtime/eve-runtime/android/src/main/jniLibs/arm64-v8a/libopencode.so
+
+# 2. Wygeneruj projekt natywny i zbuduj APK
+cd apps/mobile
+pnpm prebuild
+cd android
+./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+# APK: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+```
+
+Zmienne środowiskowe: `ANDROID_HOME`, `JAVA_HOME`, opcjonalnie `GRADLE_USER_HOME`.
+
+### Testy i sprawdzenia
+
+```bash
+pnpm check:mcp    # rdzeń bez MCP, tylko adapter importuje @opencode/client, zero hostingu EVE
+pnpm test         # testy jednostkowe (core, adapter, runtime)
+pnpm typecheck    # TypeScript we wszystkich pakietach
+```
+
+Test integracyjny adaptera z żywym silnikiem jest pomijany, chyba że ustawisz
+`EVE_IT_URL` i `EVE_IT_PASSWORD` (np. `adb forward tcp:14097 tcp:4097`).
 
 ## Licencja
 
-**MIT** — patrz `LICENSE` (do dodania przy `alpha.2`).
+**MIT** — patrz [`LICENSE`](LICENSE). Copyright (c) 2026 Grzesi-code.
