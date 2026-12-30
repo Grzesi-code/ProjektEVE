@@ -1,11 +1,16 @@
 # Changelog
 
 Wszystkie istotne zmiany w projekcie EVE. Format oparty na
-[Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersjonowanie wg
-[SemVer 2.0.0](https://semver.org/lang/pl/) z przedrostkami prerelease — szczegóły w
-[docs/VERSIONING.md](docs/VERSIONING.md).
+[Keep a Changelog](https://keepachangelog.com/pl/1.1.0/).
 
-## [Unreleased]
+Wersjonowanie od `0.2.0`: **SemVer 2.0.0 (`X.Y.Z`)** — `MAJOR` zostaje `0` do 1.0, `MINOR`
+(środkowa cyfra) to nowe funkcje / duży update i zeruje `PATCH`, a `PATCH` (ostatnia cyfra) to
+poprawki błędów. Przykłady: `0.2.0` (nowe funkcje) → `0.2.1` (poprawka) → `0.3.0` (kolejny
+duży update). Szczegóły w `docs/VERSIONING.md`.
+
+## [0.2.0] - 2026-12-30
+
+Pierwsze wydanie bez `alpha`: silnik lokalny, czat, BYOK, gest cofania i poprawki z testów.
 
 ### Added
 - Gest cofania w czacie: poziome przesunięcie palcem w obszarze rozmowy (w lewo lub w prawo)
@@ -13,6 +18,10 @@ Wszystkie istotne zmiany w projekcie EVE. Format oparty na
   Wygląd i dostęp (domyślnie włączony).
 
 ### Fixed
+- Przewijanie historii czatu: auto-przewijanie na dół działa tylko, gdy użytkownik jest przy
+  dolnej krawędzi. Szybki fling w górę nie jest już ściągany z powrotem do najnowszej
+  wiadomości przez zmianę rozmiaru treści; wysłanie własnej wiadomości włącza podążanie za
+  odpowiedzią z powrotem.
 - Kompozytor czatu i arkusze dolne (`Sheet`) unoszą się nad klawiaturą na Androidzie 16
   (edge-to-edge), korzystając z rzeczywistej wysokości IME zamiast `KeyboardAvoidingView`.
 - Nagłówek czatu pokazuje zapisany model, zanim silnik zdąży odświeżyć listę modeli.
@@ -135,6 +144,7 @@ Pierwsze wydanie: plan i research, jeszcze bez kodu aplikacji.
 - *(historia tego samego dnia)* przejście przez kierunek „EVE Cloud” (odrzucony —
   użytkownik nie chce nic hostować) do kierunku finalnego: lokalny OpenCode na Androidzie.
 
-[Unreleased]: https://github.com/Grzesi-code/ProjektEVE/compare/v0.1.0-alpha.2...HEAD
+[Unreleased]: https://github.com/Grzesi-code/ProjektEVE/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Grzesi-code/ProjektEVE/releases/tag/v0.2.0
 [0.1.0-alpha.2]: https://github.com/Grzesi-code/ProjektEVE/releases/tag/v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/Grzesi-code/ProjektEVE/releases/tag/v0.1.0-alpha.1

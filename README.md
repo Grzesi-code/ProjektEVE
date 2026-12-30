@@ -1,6 +1,6 @@
 # EVE
 
-**Status: `0.1.0-alpha.2` — pierwsza działająca wersja (silnik + czat + BYOK)**
+**Status: `0.2.0` — silnik lokalny + czat + BYOK + gest cofania**
 
 EVE to **otwartoźródłowa (MIT) aplikacja-asystent AI na telefon** — działa jak ChatGPT /
 Gemini, ale zamiast serwerów OpenAI rozmawia z **Twoim własnym OpenCode**, który działa
@@ -27,7 +27,7 @@ z laptopem.
 - **Tylko Android.** iOS nie jest wspierany.
 - **MIT.** Kod, buildy, APK — na GitHubie; bez „open core”.
 
-## Co działa w `0.1.0-alpha.2`
+## Co działa w `0.2.0`
 
 - **Wbudowany silnik** — OpenCode 2.7.0 (natywna binarka aarch64, Bionic, bez Linuksa)
   uruchamiany jako usługa pierwszoplanowa Androida i nasłuchujący wyłącznie na `127.0.0.1`

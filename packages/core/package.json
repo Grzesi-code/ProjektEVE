@@ -1,6 +1,6 @@
 {
   "name": "@eve/core",
-  "version": "0.1.0-alpha.2",
+  "version": "0.2.0",
   "private": true,
   "license": "MIT",
   "description": "EVE domain model: conversations, messages, chat reducer. No React Native, no OpenCode, no MCP.",

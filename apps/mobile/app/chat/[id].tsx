@@ -8,6 +8,8 @@ import {
   StyleSheet,
   TextInput,
   View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -100,6 +102,10 @@ export default function ChatScreen() {
   const [refreshModelsBusy, setRefreshModelsBusy] = useState(false);
   const listRef = useRef<FlatList<Message>>(null);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  // Auto-scroll only while the user is at the bottom of the conversation. Scrolling up
+  // (even a fast fling through a long history) must not yank the list back to the newest
+  // message when virtualization changes the content size.
+  const autoFollowRef = useRef(true);
 
   const currentModel: ModelInfo | undefined = defaultModel ?? models[0];
   // While the model list is still loading (e.g. right after returning to the app) fall back to
@@ -157,7 +163,17 @@ export default function ChatScreen() {
 
   // Scroll to the newest content as it streams in.
   const scrollToEnd = useCallback((animated = true) => {
+    if (!autoFollowRef.current) return;
     requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated }));
+  }, []);
+  const handleListScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+    const distanceFromEnd = contentSize.height - (contentOffset.y + layoutMeasurement.height);
+    if (distanceFromEnd <= 72) autoFollowRef.current = true;
+  }, []);
+  const handleScrollBeginDrag = useCallback(() => {
+    // Stop following immediately on touch, before the first scroll event arrives.
+    autoFollowRef.current = false;
   }, []);
   useEffect(() => {
     scrollToEnd(messages.length <= 2);
@@ -183,6 +199,7 @@ export default function ChatScreen() {
     const toSend = attachments;
     setAttachments([]);
     haptic('light');
+    autoFollowRef.current = true;
     scrollToEnd();
     const ok = await send(body, toSend);
     setSending(false);
@@ -409,6 +426,9 @@ export default function ChatScreen() {
           contentContainerStyle={styles.messages}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
+          scrollEventThrottle={16}
+          onScroll={handleListScroll}
+          onScrollBeginDrag={handleScrollBeginDrag}
           onContentSizeChange={() => scrollToEnd(false)}
           onLayout={() => scrollToEnd(false)}
           ListHeaderComponent={
