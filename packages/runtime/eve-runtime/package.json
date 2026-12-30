@@ -1,0 +1,8 @@
+{
+  "name": "eve-runtime",
+  "version": "0.1.0-alpha.2",
+  "private": true,
+  "license": "MIT",
+  "description": "EVE Android runtime (Expo module): foreground service that runs the embedded OpenCode binary on 127.0.0.1.",
+  "main": "index.ts"
+}

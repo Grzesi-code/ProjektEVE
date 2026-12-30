@@ -1,0 +1,29 @@
+{
+  "name": "@eve/runtime",
+  "version": "0.1.0-alpha.2",
+  "private": true,
+  "license": "MIT",
+  "description": "EVE engine runtime: starts/stops the embedded OpenCode binary via the Android foreground service (Expo module) and waits until the loopback API answers.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@eve/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "expo": "*",
+    "expo-modules-core": "*",
+    "react-native": "*"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3",
+    "vitest": "^4.0.18"
+  }
+}
