@@ -205,8 +205,9 @@ class EveEngineService : Service() {
         env["OPENCODE_RIPGREP_PATH"] = ripgrep.absolutePath
       }
 
-      // Optional web search provider keys (Exa, Firecrawl, Tavily, Perplexity, Parallel, TinyFish).
-      // Stored by the JS layer in the app's private engine dir; never logged.
+      // Optional provider keys (web search: Exa, Firecrawl, Tavily, Perplexity, Parallel, TinyFish;
+      // plus NVIDIA_API_KEY for the NIM provider). Stored by the JS layer in the app's private
+      // engine dir; never logged.
       val searchKeysFile = File(engineRoot, "search-keys.json")
       if (searchKeysFile.exists()) {
         try {
@@ -218,6 +219,7 @@ class EveEngineService : Service() {
             "PERPLEXITY_API_KEY",
             "PARALLEL_API_KEY",
             "TINYFISH_API_KEY",
+            "NVIDIA_API_KEY",
           )
           for (name in allowed) {
             val value = keys.optString(name, "").trim()

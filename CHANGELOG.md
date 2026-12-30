@@ -8,6 +8,19 @@ Wersjonowanie od `0.2.0`: **SemVer 2.0.0 (`X.Y.Z`)** — `MAJOR` zostaje `0` do 
 poprawki błędów. Przykłady: `0.2.0` (nowe funkcje) → `0.2.1` (poprawka) → `0.3.0` (kolejny
 duży update). Szczegóły w `docs/VERSIONING.md`.
 
+## [0.6.5] - 2026-12-30
+
+Hotfix klucza NVIDIA NIM: błąd 401 przy każdej rozmowie z modelem NVIDIA.
+
+### Fixed
+- **NVIDIA NIM: 401 Unauthorized** — klucz zapisany w Ustawieniach trafiał do
+  `search-keys.json`, ale `EveEngineService` przy starcie silnika przekazywał do procesu
+  OpenCode tylko klucze wyszukiwarek (Exa, Firecrawl, Tavily, Perplexity, Parallel, TinyFish) —
+  `NVIDIA_API_KEY` wypadło z listy zmiennych środowiskowych. Blok providera `nvidia` w
+  `opencode.json` czekał na `{env:NVIDIA_API_KEY}`, którego nigdy nie było → pusty klucz →
+  endpoint `integrate.api.nvidia.com` odrzucał każde zapytanie. Zmienna jest teraz na liście
+  dozwolonych i trafia do silnika.
+
 ## [0.6.4] - 2026-12-30
 
 Hotfix limitów: ZERO sztucznych barier przy załącznikach i plikach.
