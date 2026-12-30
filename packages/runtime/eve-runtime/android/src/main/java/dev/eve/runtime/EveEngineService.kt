@@ -199,7 +199,9 @@ class EveEngineService : Service() {
 
       val proc = builder.start()
       process = proc
-      pid = proc.pid().toInt()
+      pid = pidOf(proc)
+      // The process is alive; the JS layer still waits for /api/info + the captured password.
+      status = STATUS_RUNNING
 
       val reader = Thread({ pumpOutput(proc, logFile) }, "eve-engine-log")
       reader.isDaemon = true
@@ -223,6 +225,27 @@ class EveEngineService : Service() {
     } catch (t: Throwable) {
       fail(t.message ?: t.javaClass.simpleName)
     }
+  }
+
+  /**
+   * Android's java.lang.Process does not expose the child pid through the public SDK,
+   * so read it reflectively (hidden `pid` field on Android 10+, `pid()` method on newer runtimes).
+   */
+  private fun pidOf(proc: Process): Int {
+    try {
+      val method = proc.javaClass.getMethod("pid")
+      val value = method.invoke(proc)
+      if (value is Number) return value.toInt()
+    } catch (_: Throwable) {
+    }
+    try {
+      val field = proc.javaClass.getDeclaredField("pid")
+      field.isAccessible = true
+      val value = field.get(proc)
+      if (value is Number) return value.toInt()
+    } catch (_: Throwable) {
+    }
+    return -1
   }
 
   /** Reads engine stdout+stderr, appends to the private log file and captures the password. */
