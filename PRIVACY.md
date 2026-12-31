@@ -37,7 +37,7 @@ Tylko to, o co sam poprosisz, i tylko do usług, które sam wybierzesz:
 
 1. **Provider modelu** — treść wiadomości (razem z załączonymi zdjęciami i plikami) trafia do
    providera wybranego w ustawieniach: OpenCode Zen (darmowe modele), OpenAI, Anthropic, Google,
-   OpenRouter albo NVIDIA NIM. Dokładnie tak samo działa ChatGPT czy Gemini.
+   OpenRouter albo NVIDIA NIM.
 2. **Wyszukiwanie w sieci** (tryby *Sieć* / *Deep Research*) — zapytania trafiają do dostawcy
    wyszukiwania wybranego w ustawieniach (domyślnie Exa, działa bez klucza) oraz do stron,
    które model uzna za istotne.

@@ -20,7 +20,9 @@ duży update). Szczegóły w `docs/VERSIONING.md`.
   `tmp/`, `*.orig`, `*.rej`, `.expo-shared/`) oraz zasada, że asystent AI nie edytuje tego pliku
   bez wyraźnej zgody użytkownika.
 - **Dokumentacja i szablony**: usunięto emoji z tabeli funkcji w README oraz potoczny ton
-  z README, SECURITY, CONTRIBUTING, szablonów zgłoszeń i NOTICES-OSM.
+  z README, SECURITY, CONTRIBUTING, szablonów zgłoszeń i NOTICES-OSM. Usunięto porównania do
+  zewnętrznych asystentów z README, PRIVACY, CHANGELOG i komentarzy w kodzie; nazwy providerów
+  pozostały wyłącznie tam, gdzie opisują rzeczywiste integracje BYOK.
 - **Zasady dla asystentów AI**: dodano `AGENTS.md`, `CLAUDE.md` i
   `.github/copilot-instructions.md` — profesjonalny ton, brak emoji i zwrotów typowych dla AI,
   brak podpisów AI, zakaz edycji `.gitignore` i zmiany historii gita bez zgody użytkownika.
@@ -56,14 +58,14 @@ Karty v2 (13 typów, bez limitów treści) + aktualizacje aplikacji z GitHuba je
 
 ## [0.6.6] - 2026-12-30
 
-Bogate karty w czacie (jak answer-cards w ChatGPT) + nowoczesniejszy markdown + czytelniejszy panel załączników.
+Bogate karty w czacie (karty odpowiedzi) + nowocześniejszy markdown + czytelniejszy panel załączników.
 
 ### Added
 - **Protokół kart `eve-card`** — model może wpleść w odpowiedź blok JSON w ogrodzeniu
   ```` ```eve-card ```` , a EVE renderuje go jako **natywną kartę** (żadnego HTML-a ani WebView —
   wzorzec „prebuilt answer card”: model podaje kilka tokenów danych, wygląd należy do EVE).
   Katalog startowy: `weather` (temperatura, odczuwalna, min/maks, opady, ikona pogody, podsumowanie
-  i timestamp — jak karta pogody w ChatGPT), `file` (plik: nazwa, rozmiar, notka), `location`
+  i timestamp), `file` (plik: nazwa, rozmiar, notka), `location`
   (miejsce: nazwa, współrzędne, notka), `stats` (rząd kafelków metryk z hintami i tonami
   ok/warn/accent) oraz `note` (dowolna karta tytuł+tekst z badge).
 - **Instrukcja katalogu w AGENTS.md** — zasady używania kart (rozsądnie, bez wymyślonych danych,
@@ -74,7 +76,7 @@ Bogate karty w czacie (jak answer-cards w ChatGPT) + nowoczesniejszy markdown + 
   out-of-range koordynaty, limit 6 kafelków, błeki JSON-a i obecnność instrukcji w AGENTS.md.
 
 ### Changed
-- **Markdown jak z ChatGPT**: tabele (nagłówek + wiersze z hairline'ami), listy zagnieżdżone
+- **Markdown**: tabele (nagłówek + wiersze z hairline'ami), listy zagnieżdżone
   (poziomy wcięć) i **listy zadań** z checkboxami (`- [ ]` / `- [x]`).
 - **Panel załączników w czacie** — sekcje („Aparat i galeria”, „Pliki”, „Lokalizacja”), ikony w
   kontenerach, opisy każdej opcji (limity 600 MB / 50 MB widoczne od razu), podtytuł z licznikiem

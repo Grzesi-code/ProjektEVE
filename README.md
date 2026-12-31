@@ -13,8 +13,8 @@
 
 ---
 
-**EVE** to aplikacja-asystent na Androida. Zamiast serwerów OpenAI rozmawia z **OpenCode uruchomionym
-na Twoim telefonie** (`127.0.0.1`). Rozmowy, pamięć i klucze zostają na urządzeniu.
+**EVE** to aplikacja-asystent na Androida. Model jest wywoływany przez **OpenCode uruchomiony
+na Twoim telefonie** (`127.0.0.1`). Rozmowy, pamięć i klucze pozostają na urządzeniu.
 
 ```text
 EVE  →  OpenCode na telefonie  →  model (Twój klucz)  →  odpowiedź

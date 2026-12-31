@@ -279,7 +279,7 @@ function TableView({ header, rows }: { header: string[]; rows: string[][] }) {
   );
 }
 
-/** Skeleton shown while an ```eve-card fence is still streaming (ChatGPT-style "answer is useful while incomplete"). */
+/** Skeleton shown while an ```eve-card fence is still streaming. */
 function CardPending() {
   return (
     <View style={styles.cardPending}>

@@ -5,8 +5,8 @@
  * plain code block (or to the card's own `fallback` text), so a sloppy model can never break
  * the conversation.
  *
- * Design note: this is the "prebuilt answer card" pattern (like ChatGPT's weather card) —
- * the model only supplies a few tokens of data, EVE owns the look. No HTML, no WebView,
+ * Design note: this is the "prebuilt answer card" pattern — the model only supplies a few
+ * tokens of data, EVE owns the look. No HTML, no WebView,
  * no model-authored code.
  *
  * Security rules enforced here (the renderer trusts this module):
