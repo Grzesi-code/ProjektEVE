@@ -9,7 +9,7 @@ const path = require('path');
  * the generated `build.gradle`. This plugin re-injects the signing config on every prebuild:
  *
  *  1. it looks for `keystore.properties` next to the generated `android/` directory
- *     (gitignored; see docs/RELEASE-SIGNING.md),
+ *     (gitignored; not in the repo — see the maintainer's local docs/RELEASE-SIGNING.md),
  *  2. when the file exists it adds a `release` signing config and points
  *     `buildTypes.release.signingConfig` at it,
  *  3. when it does not exist the build stays on the debug keystore (safe for CI/contributors).

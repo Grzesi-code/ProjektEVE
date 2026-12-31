@@ -8,6 +8,13 @@ Wersjonowanie od `0.2.0`: **SemVer 2.0.0 (`X.Y.Z`)** — `MAJOR` zostaje `0` do 
 poprawki błędów. Przykłady: `0.2.0` (nowe funkcje) → `0.2.1` (poprawka) → `0.3.0` (kolejny
 duży update). Szczegóły w `docs/VERSIONING.md`.
 
+## [Unreleased]
+
+### Changed
+- **Repozytorium publiczne** — README, `CONTRIBUTING.md` i `SECURITY.md` opisują zasady
+  bezpiecznej publikacji (dwa razy sprawdzaj, co trafia do repo), a `.gitignore` obejmuje
+  dodatkowe pliki lokalne i materiał do podpisu. Poprawiono linki i wymagania budowania w README.
+
 ## [0.6.7] - 2026-12-31
 
 Karty v2 (13 typów, bez limitów treści) + aktualizacje aplikacji z GitHuba jednym przyciskiem.
@@ -409,7 +416,7 @@ Pierwsze wydanie: plan i research, jeszcze bez kodu aplikacji.
 - *(historia tego samego dnia)* przejście przez kierunek „EVE Cloud” (odrzucony —
   użytkownik nie chce nic hostować) do kierunku finalnego: lokalny OpenCode na Androidzie.
 
-[Unreleased]: https://github.com/Grzesi-code/ProjektEVE/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/Grzesi-code/ProjektEVE/compare/v0.6.7...HEAD
 [0.5.0]: https://github.com/Grzesi-code/ProjektEVE/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Grzesi-code/ProjektEVE/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Grzesi-code/ProjektEVE/releases/tag/v0.3.0

@@ -8,7 +8,7 @@
 OpenCode jako silnik siedzi na telefonie (`127.0.0.1`), a rozmowy, pamięć i klucze providerów
 zostają w prywatnym katalogu aplikacji. Bez konta, bez chmury EVE, bez subskrypcji, bez telemetrii.
 
-**Jak wygląda.** Interfejs jest zbudowany wokół zasad Nothing OS (`docs/UI.md`):
+**Jak wygląda.** Interfejs jest zbudowany wokół zasad Nothing OS (lokalna dokumentacja designu):
 
 - czerń `#000000` jest tłem, nie ozdobą;
 - biel `#FFFFFF` niesie treść i znak;
@@ -39,7 +39,7 @@ streamingu w czacie).
 - **E** — czytelne natychmiast, również w ikonie 48 px.
 - **Trzy pigułki** — bezpośredni związek z komponentami UI (pigułki filtrów, przyciski, composer).
 - **Czerwona kropka** — jedyny kolor w znaku; reszta jest biała na czerni.
-- **Zero gradientów, cieni i dosłownych metafor** — zgodnie z zasadą „spokój” z `docs/UI.md`.
+- **Zero gradientów, cieni i dosłownych metafor** — zgodnie z zasadą „spokój” w designie EVE.
 - **Skala** — w dużym rozmiarze znak czyta się jak lista wiadomości, w małym jak monogram E.
 
 ### Budowa znaku (siatka 1024 × 1024)

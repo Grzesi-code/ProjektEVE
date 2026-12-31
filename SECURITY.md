@@ -34,6 +34,14 @@ wpisem w CHANGELOG-u.
 - Klucze API trzymane w prywatnym katalogu aplikacji; nigdy nie logowane.
 - Brak serwerów EVE ⇒ brak atakowanego endpointu, brak tokenów sesji, brak baz danych poza telefonem.
 
+## Repozytorium publiczne
+
+Repozytorium jest publiczne, więc **dwa razy sprawdzaj, co trafia do commitów** — historia zostaje
+z nami na zawsze. Nie wklejaj do zgłoszeń, PR-ów ani commitów kluczy API, haseł, zrzutów rozmów,
+logów, danych osobowych ani lokalnych ścieżek. Jeśli sekret jednak trafi do historii: najpierw go
+unieważnij, potem wyczyść historię (`git filter-repo` / BFG). Szczegóły w
+[`CONTRIBUTING.md`](CONTRIBUTING.md).
+
 ## Podpis release
 
 Od `0.6.3` APK-i z GitHuba są podpisywane **własnym kluczem release EVE** (PKCS12, RSA 4096,

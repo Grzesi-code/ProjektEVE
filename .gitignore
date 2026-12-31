@@ -45,3 +45,24 @@ secrets.json
 .DS_Store
 Thumbs.db
 coverage/
+
+# local editor / tooling state
+.idea/
+.vscode/
+*.iml
+*.swp
+*~
+
+# android local config and build leftovers
+local.properties
+.gradle/
+**/android/build/
+**/android/app/build/
+*.hprof
+captures/
+
+# extra signing / credential formats (never commit)
+*.key
+*.p8
+*.pfx
+*.mobileprovision

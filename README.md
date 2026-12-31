@@ -41,8 +41,9 @@ EVE  →  OpenCode na telefonie  →  model (Twój klucz)  →  odpowiedź
 2. Zainstaluj (Android wymaga zgody na instalację z nieznanych źródeł).
 3. Uruchom — silnik startuje sam, darmowy model działa od razu, bez klucza.
 
-Wymagany telefon: **Android 8+ (arm64)**. Wersje F-Droid pojawią się, gdy tylko podpiszę APK
-własnym keystore’em wydania.
+Wymagany telefon: **Android 8+ (arm64)**. APK-i z GitHuba są podpisywane własnym kluczem wydania
+EVE (od `0.6.3`) — odcisk palca do weryfikacji jest w [`SECURITY.md`](SECURITY.md). Wersje
+F-Droid pojawią się, gdy tylko przejdą wymagane tam buildy.
 
 ## Prywatność
 
@@ -54,7 +55,8 @@ własnym keystore’em wydania.
 
 ## Budowanie z kodu
 
-Node 20+, pnpm, JDK 17, Android SDK (platforma 36). Binarki silnika (`libopencode.so`,
+Node 22+ (patrz `engines` w `package.json`), pnpm (wersja z `packageManager`, obecnie
+`pnpm@12.31.0`), JDK 17, Android SDK (platforma 36). Binarki silnika (`libopencode.so`,
 `libripgrep.so`) nie są w repo — patrz [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ```bash
@@ -68,7 +70,7 @@ cd apps/mobile && pnpm prebuild && cd android
 ## Identyfikacja
 
 Znak EVE to litera **E z trzech pigułek rozmowy** i czerwoną kropką aktywnego asystenta.
-Arkusz marki, kolory, typografia i pliki SVG/PNG: [`brand/readme.md`](brand/readme.md).
+Arkusz marki, kolory, typografia i pliki SVG/PNG: [`brand/README.md`](brand/README.md).
 
 <p align="center">
   <img src="brand/png/eve-icon-rounded-1024.png" width="88" alt="ikona" />
@@ -87,6 +89,23 @@ Każde wydanie na [Releases](https://github.com/Grzesi-code/ProjektEVE/releases)
 - `EVE-<wersja>-brand.zip` — grafiki marki (ikona, znak, monochrom, logo, baner, arkusz; PNG + SVG).
 
 [`CHANGELOG.md`](CHANGELOG.md) — SemVer (`X.Y.Z`), bez sufiksów, nigdy nie nadpisujemy wydanej wersji.
+
+## Repozytorium publiczne
+
+To repozytorium jest **publiczne** — każdy może je sklonować, przejrzeć historię commitów i pobrać
+wydania. Dlatego **dwa razy sprawdzaj, co wrzucasz**: przed każdym `git add`, commitem i push’em
+przejrzyj `git status` oraz `git diff --cached`.
+
+Nigdy nie commituj: kluczy API (OpenAI, Anthropic, Google, OpenRouter, NVIDIA NIM, Exa itd.),
+plików `.env`, keystore’ów i haseł (`keystore/`, `keystore.properties`, `*.jks`, `*.keystore`),
+logów, zrzutów rozmów, danych osobowych ani lokalnych ścieżek (`C:\Users\...`), artefaktów
+budowania (`node_modules/`, `dist/`, `build/`, `*.apk`, `apps/mobile/android/`). Lokalne
+dokumenty robocze (`docs/`), wydania (`dist/`) i materiał do podpisu (`keystore/`) są w
+`.gitignore` i nie trafiają do repo.
+
+Pamiętaj: usunięcie pliku w kolejnym commicie **nie usuwa go z historii** — wtedy trzeba
+unieważnić klucz i wyczyścić historię (`git filter-repo` / BFG). Zasady współpracy i checklistę
+przed PR-em znajdziesz w [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Licencja i zastrzeżenia
 
