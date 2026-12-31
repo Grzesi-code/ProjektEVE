@@ -1,5 +1,5 @@
 import Constants from 'expo-constants';
-import { File as FsFile, Paths } from 'expo-file-system';
+import { Directory, File as FsFile, Paths } from 'expo-file-system';
 import { installApk } from '@eve/runtime';
 import { GITHUB_REPO, LATEST_RELEASE_URL, isUpdateApkName, isNewerVersion } from '@eve/core';
 
@@ -51,7 +51,11 @@ export async function checkForUpdate(): Promise<UpdateCheck> {
   const res = await fetch(LATEST_RELEASE_URL, {
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'EVE-Assistant' },
   });
-  if (!res.ok) throw new Error(res.status === 404 ? 'Brak wydania na GitHubie.' : `GitHub odpowiedział HTTP ${res.status}.`);
+  if (!res.ok) {
+    throw new Error(
+      res.status === 404 ? 'Brak wydania na GitHubie (lub repozytorium jest niedostępne).' : `GitHub odpowiedział HTTP ${res.status}.`,
+    );
+  }
   const rel = (await res.json()) as GitHubRelease;
   if (rel.draft) throw new Error('Najnowsze wydanie jest szkicem.');
   const tag = (rel.tag_name ?? '').trim();
@@ -76,6 +80,8 @@ export async function checkForUpdate(): Promise<UpdateCheck> {
  * file URI. `onProgress` receives 0–100 (or -1 when GitHub sent no Content-Length).
  */
 export async function downloadUpdate(release: UpdateRelease, onProgress: (pct: number) => void): Promise<string> {
+  // downloadFileAsync does not create missing parent directories, so the target folder must exist first.
+  new Directory(Paths.cache, 'updates').create({ intermediates: true, idempotent: true });
   const name = `EVE-${release.version}-arm64.apk`;
   const dest = new FsFile(Paths.cache, 'updates', name);
   const file = await FsFile.downloadFileAsync(release.url, dest, {

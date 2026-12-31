@@ -90,6 +90,13 @@ describe('parseEveCard — new types (v2 catalog)', () => {
       homeScore: 2,
       status: 'LIVE',
     });
+    expect(parseEveCard('{"type":"reminder","title":"Odbiór paczki","at":"2027-01-01T18:00","note":"w punkcie na Ul. Długiej"}')).toMatchObject({
+      type: 'reminder',
+      title: 'Odbiór paczki',
+      at: Date.parse('2027-01-01T18:00'),
+    });
+    expect(parseEveCard('{"type":"reminder","title":"X","at":1893456000}')).toMatchObject({ type: 'reminder', at: 1893456000000 }); // sekundy → ms
+    expect(parseEveCard('{"type":"reminder","title":"bez terminu"}')).toBeNull();
     expect(parseEveCard('{"type":"link","url":"https://example.com/artykul","title":"Artykuł"}')).toMatchObject({
       type: 'link',
       url: 'https://example.com/artykul',
@@ -172,7 +179,7 @@ describe('cards prompt in AGENTS.md', () => {
     const prompt = renderCardsPrompt();
     expect(prompt).toContain('```eve-card');
     expect(prompt).toContain('"type":"weather"');
-    for (const type of ['`weather`', '`file`', '`location`', '`stats`', '`note`', '`steps`', '`timeline`', '`table`', '`checklist`', '`progress`', '`link`', '`ranking`', '`score`']) {
+    for (const type of ['`weather`', '`file`', '`location`', '`stats`', '`note`', '`steps`', '`timeline`', '`table`', '`checklist`', '`progress`', '`link`', '`ranking`', '`score`', '`reminder`']) {
       expect(prompt).toContain(type);
     }
     // no content limits anywhere in the instructions anymore

@@ -1,8 +1,15 @@
 package dev.eve.runtime
 
+import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.app.ActivityCompat
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import org.json.JSONObject
@@ -324,6 +331,102 @@ class EveRuntimeModule : Module() {
         false
       }
     }
+
+    /* ------------------------------ notifications ------------------------------ */
+
+    /** True when the system allows EVE to post notifications. */
+    Function("areNotificationsEnabled") { EveNotifier.areEnabled(context()) }
+
+    /**
+     * Asks for POST_NOTIFICATIONS (Android 13+): the system dialog when an activity is in the
+     * foreground, otherwise the app's notification settings. No-op when already granted.
+     */
+    Function("requestNotificationPermission") {
+      val ctx = context()
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !EveNotifier.areEnabled(ctx)) {
+        val activity = appContext.reactActivity
+        if (activity is Activity) {
+          ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4711)
+        } else {
+          runCatching {
+            ctx.startActivity(
+              Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+          }
+        }
+      }
+      true
+    }
+
+    /** Posts an immediate notification (`reminder` | `update` | `chat` | `engine`). */
+    Function("notifyNow") { category: String, title: String, body: String, deepLink: String ->
+      EveNotifier.postNow(context(), category, title, body, deepLink.ifEmpty { null })
+    }
+
+    /** Adds or replaces one pending reminder (epoch milliseconds). */
+    Function("scheduleReminder") { id: String, title: String, body: String, atMillis: Double, deepLink: String ->
+      if (id.isBlank() || !atMillis.isFinite() || title.isBlank()) return@Function false
+      EveNotifier.upsertReminder(
+        context(),
+        EveNotifier.ReminderRecord(
+          id = id,
+          title = title,
+          body = body,
+          at = Math.round(atMillis),
+          deepLink = deepLink.ifEmpty { null },
+        ),
+      )
+    }
+
+    /** Cancels one pending reminder by id. */
+    Function("cancelReminder") { id: String -> EveNotifier.cancelReminder(context(), id) }
+
+    /** Pending reminders as a JSON array string. */
+    Function("listReminders") { EveNotifier.listReminders(context()) }
+
+    /** Replaces the whole pending mirror from JS (boot sync; JS storage is the source of truth). */
+    Function("syncReminders") { json: String ->
+      try {
+        EveNotifier.syncReminders(context(), json)
+      } catch (_: Throwable) {
+        false
+      }
+    }
+
+    /* --------------------------------- network --------------------------------- */
+
+    /**
+     * Internet connectivity status from ConnectivityManager — no test traffic is sent.
+     * `validated` distinguishes "connected to a network" from "the network actually reaches
+     * the internet" (captive portals, broken Wi-Fi). Returns JSON:
+     * `{ available, validated, type: none|wifi|cellular|ethernet|vpn|other }`.
+     */
+    Function("getNetworkStatus") {
+      val cm = context().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        ?: return@Function JSONObject().put("available", false).put("validated", false).put("type", "none").toString()
+      val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+      val type =
+        when {
+          caps == null -> "none"
+          caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+          caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
+          caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+          caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "vpn"
+          else -> "other"
+        }
+      JSONObject()
+        .put("available", caps != null)
+        .put("validated", caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
+        .put("type", type)
+        .toString()
+    }
+
+    /* --------------------------------- widgets --------------------------------- */
+
+    /** Stores the widget payload (JSON from JS) and rebuilds every EVE widget instance. */
+    Function("updateWidget") { json: String -> EveWidget.save(context(), json) }
 
     /** Writes one of the two generated memory files (AGENTS.md / MEMORY.md) atomically. */
     Function("writeMemoryFile") { name: String, content: String ->

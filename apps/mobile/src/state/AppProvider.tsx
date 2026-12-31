@@ -33,6 +33,7 @@ import {
 import { createOpenCodeAdapter, describeError, type ConnectionState, type CredentialInfo, type OpenCodeAdapter } from '@eve/opencode-adapter';
 import {
   deleteMemoryFile,
+  notifyNow,
   probeEngine,
   restartEngine as restartNativeEngine,
   startEngine as startNativeEngine,
@@ -43,6 +44,9 @@ import {
   writeSearchKeys,
   type EngineSnapshot,
 } from '@eve/runtime';
+import { checkForUpdate } from '../updater';
+import { refreshWidget } from '../widgets';
+import { syncRemindersFromStorage } from '../reminders';
 
 const SETTINGS_KEY = 'eve.settings.v1';
 const MEMORY_KEY = 'eve.memory.v1';
@@ -63,6 +67,14 @@ export type Settings = {
   biometric: boolean;
   /** Horizontal swipe across a conversation returns to the chat list. */
   swipeBack: boolean;
+  /** master switch for all local notifications (reminders and app updates) */
+  notifications: boolean;
+  /** category: task reminders extracted from chat answers */
+  notifReminders: boolean;
+  /** category: new-app-version notices */
+  notifUpdates: boolean;
+  /** check GitHub Releases for a new version at app launch (single HTTPS GET, no personal data) */
+  notifAutoUpdateCheck: boolean;
   localMeta: Record<string, LocalConversationMeta>;
 };
 
@@ -75,6 +87,10 @@ const DEFAULT_SETTINGS: Settings = {
   nimKey: '',
   biometric: false,
   swipeBack: true,
+  notifications: true,
+  notifReminders: true,
+  notifUpdates: true,
+  notifAutoUpdateCheck: true,
   localMeta: {},
 };
 
@@ -617,6 +633,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void startEngine();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
+
+  // Reminders: restore the native alarm mirror at boot and refresh the home-screen widget.
+  useEffect(() => {
+    if (!ready) return;
+    void syncRemindersFromStorage().then(() => refreshWidget());
+  }, [ready]);
+
+  // Update notices: one HTTPS GET to api.github.com at launch (no personal data is sent);
+  // a newer release posts a local notification. Failures stay silent — manual check exists.
+  useEffect(() => {
+    if (!ready || !settings.notifications || !settings.notifAutoUpdateCheck) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const check = await checkForUpdate();
+        if (cancelled || check.upToDate || !check.release) return;
+        if (!settingsRef.current.notifUpdates) return;
+        notifyNow(
+          'update',
+          `Nowa wersja EVE v${check.release.version}`,
+          'Dotknij, aby otworzyć aktualizację w ustawieniach.',
+          'eve://settings',
+        );
+      } catch {
+        // offline or GitHub unreachable — silent
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, settings.notifications, settings.notifAutoUpdateCheck]);
 
   // Coming back to the app: if the engine died in the background, bring it back.
   useEffect(() => {

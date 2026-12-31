@@ -6,6 +6,7 @@ import {
   buildSummaryPrompt,
   chatStateFromMessages,
   createChatState,
+  EVE_CARD_FENCE,
   failPendingUserMessage,
   fallbackSummary,
   locationPromptBlock,
@@ -22,8 +23,12 @@ import {
   type ModelInfo,
   type ModelRef,
   type SummaryTrigger,
+  type TextPart,
 } from '@eve/core';
 import { describeError } from '@eve/opencode-adapter';
+import { areNotificationsEnabled, requestNotificationPermission } from '@eve/runtime';
+import { ingestRemindersFromMessage } from '../reminders';
+import { refreshWidget } from '../widgets';
 import { useApp } from './AppProvider';
 
 /** `providerID/modelID` from settings, used before the live model list has loaded. */
@@ -264,6 +269,33 @@ export function useChat(sessionID: string): ChatController {
     addExtractedFacts,
     memoryTick,
   ]);
+
+  // Reminder cards in completed assistant answers are stored locally and armed as system
+  // notifications (category `reminder`). Deduplication lives inside ingest (source message id +
+  // title/time), so reloading a history never re-schedules anything.
+  const scannedReminderRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (state.streaming || !settings.notifications || !settings.notifReminders) return;
+    for (const m of state.messages) {
+      if (m.role !== 'assistant' || scannedReminderRef.current.has(m.id)) continue;
+      scannedReminderRef.current.add(m.id);
+      const text = m.parts
+        .filter((p): p is TextPart => p.type === 'text')
+        .map((p) => p.text)
+        .join('\n\n');
+      if (!text.includes(EVE_CARD_FENCE)) continue;
+      void ingestRemindersFromMessage(m.id, sessionID, text)
+        .then((added) => {
+          if (added === 0) return;
+          showNotice(added === 1 ? 'Zaplanowano przypomnienie.' : `Zaplanowano ${added} przypomnienia.`);
+          void refreshWidget();
+          if (!areNotificationsEnabled()) requestNotificationPermission();
+        })
+        .catch(() => {
+          // a reminder must never disturb the conversation
+        });
+    }
+  }, [state.messages, state.streaming, sessionID, settings.notifications, settings.notifReminders, showNotice]);
 
   const summarizeNow = useCallback(async () => {
     if (!adapter) {

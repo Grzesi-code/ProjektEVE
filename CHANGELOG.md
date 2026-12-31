@@ -32,6 +32,45 @@ duży update).
   Advisories (usunięto adres e-mail z `SECURITY.md`), a historyczny wpis `0.1.0-alpha.1`
   skrócono do faktów o projekcie.
 
+## [0.6.8] - 2026-12-31
+
+Lokalne powiadomienia (przypomnienia zadań i aktualizacje aplikacji), widżet ekranu główny
+oraz status połączenia z internetem.
+
+### Added
+- **System powiadomień lokalnych** (`EveNotifier` w module `eve-runtime`): kategorie jako
+  kanały systemowe (`reminder`, `update`, zarezerwowane `chat` i `engine`), zero push relay,
+  zero serwerów EVE. Przypomnienia planowane przez `AlarmManager` (alarmy dokładne z
+  fallbackiem na niedokładne, gdy użytkownik nie przyznał `SCHEDULE_EXACT_ALARM`) i
+  odnawiane po restarcie telefonu (`RECEIVE_BOOT_COMPLETED` + lustro pending w
+  SharedPreferences). Dotknięcie powiadomienia otwiera rozmowę (`eve://chat/{id}`).
+- **Przypomnienia zadań z czatu**: model może w odpowiedzi umieścić kartę
+  `eve-card` typu `reminder` (instrukcja w AGENTS.md); po zakończeniu odpowiedzi EVE zapisuje
+  przypomnienie lokalnie (AsyncStorage jest źródłem prawdy, w tym historia minionych) i
+  planuje powiadomienie. Deduplikacja po wiadomości źródłowej oraz po parze (tytuł, czas).
+  Karta renderuje zaplanowany termin i informację o działaniu także po restarcie.
+- **Powiadomienia o aktualizacjach**: opcjonalne sprawdzanie GitHub Releases przy starcie
+  aplikacji (jedno zapytanie HTTPS do api.github.com, bez danych osobowych); nowsza wersja
+  kończy się lokalnym powiadomieniem przekierowującym do ustawień. Przełączniki per kategoria
+  w Ustawieniach → POWIADOMIENIA.
+- **Widżet ekranu główny (2×2)**: do trzech nadchodzących przypomnień (godzina + tytuł,
+  dotknięcie otwiera rozmowę) oraz przycisk „Otwórz EVE". Payload (sformatowany w warstwie JS)
+  jest zapisywany w preferencjach, więc widżet odtwarza się po restarcie i przy zmianie
+  rozmiaru bez udziału aplikacji.
+- **Status połączenia z internetem**: Ustawienia → SIEĆ — typ połączenia (Wi-Fi, sieć
+  komórkowa, Ethernet, VPN) oraz walidacja dostępu do internetu
+  (`NET_CAPABILITY_VALIDATED`, wykrywanie portali captive) z ConnectivityManager, odświeżany
+  co 15 s; nie generuje testowego ruchu.
+- **Zgoda na powiadomienia**: wiersz „Zgoda systemowa" z przyciskiem „Włącz"
+  (POST_NOTIFICATIONS na Androidzie 13+); prośba pojawia się także przy pierwszym
+  planowanym przypomnieniu.
+
+### Changed
+- Ustawienia: nowe sekcje „SIEĆ" i „POWIADOMIENIA" (przełącznik główny, kategorie, lista
+  zaplanowanych przypomnień z usuwaniem).
+- AGENTS.md: katalog kart zawiera `reminder` oraz zasadę używania (tylko na wprost poproszone
+  przypomnienie; brak terminu — najpierw dopytać).
+
 ## [0.6.7] - 2026-12-31
 
 Karty v2 (13 typów, bez limitów treści) + aktualizacje aplikacji z GitHuba jednym przyciskiem.

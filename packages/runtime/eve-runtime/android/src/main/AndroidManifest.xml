@@ -3,6 +3,10 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <!-- Local reminders: alarms must survive reboots; exact alarms fall back to inexact when the
+       user has not granted SCHEDULE_EXACT_ALARM (SecurityException path in EveNotifier). -->
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
   <application>
     <service
@@ -13,5 +17,27 @@
         android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
         android:value="Local AI assistant engine (OpenCode) serving the user on device loopback" />
     </service>
+
+    <!-- Reminder alarms + reboot reschedule (see EveNotifier.kt). -->
+    <receiver
+      android:name="dev.eve.runtime.ReminderAlarmReceiver"
+      android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+      </intent-filter>
+    </receiver>
+
+    <!-- Home-screen widget: upcoming reminders + open-app button (see EveWidget.kt). -->
+    <receiver
+      android:name="dev.eve.runtime.EveWidgetProvider"
+      android:exported="true">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/eve_widget_info" />
+    </receiver>
   </application>
 </manifest>

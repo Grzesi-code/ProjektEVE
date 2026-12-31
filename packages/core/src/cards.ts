@@ -192,6 +192,21 @@ export type EveScoreCard = CardCommon & {
   note?: string;
 };
 
+/**
+ * Scheduled reminder: EVE extracts it from the answer, stores it locally and arms a system
+ * notification (AlarmManager; survives reboots). The card itself is the visible confirmation.
+ */
+export type EveReminderCard = CardCommon & {
+  type: 'reminder';
+  /** what to remind about, e.g. "Odbiór paczki w punkcie" */
+  title: string;
+  /** epoch milliseconds (the app normalizes seconds and ISO strings) */
+  at: number;
+  note?: string;
+  /** session id to deep-link the notification tap back to (eve://chat/{id}) */
+  chatID?: string;
+};
+
 export type EveCard =
   | EveWeatherCard
   | EveFileCard
@@ -205,7 +220,8 @@ export type EveCard =
   | EveProgressCard
   | EveLinkCard
   | EveRankingCard
-  | EveScoreCard;
+  | EveScoreCard
+  | EveReminderCard;
 
 export type EveCardType = EveCard['type'];
 
@@ -334,6 +350,25 @@ function toImageURL(value: unknown): string | undefined {
   if (lower.startsWith('https://')) return raw;
   if (lower.startsWith('data:image/')) return raw;
   return undefined;
+}
+
+/**
+ * Reminder time: epoch seconds or milliseconds (number or numeric string) or an ISO date
+ * ("2027-01-01T18:00", "2027-01-01 18:00", "2027-01-01"). Returns epoch milliseconds.
+ */
+function toEpoch(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value > 1e12 ? Math.round(value) : Math.round(value * 1000);
+  }
+  if (typeof value !== 'string') return undefined;
+  const raw = value.trim();
+  if (!raw) return undefined;
+  if (/^\d{9,14}$/.test(raw)) {
+    const n = Number(raw);
+    return n > 1e12 ? Math.round(n) : Math.round(n * 1000);
+  }
+  const parsed = Date.parse(raw.includes('T') || raw.includes('-') ? raw : raw.replace('.', '-'));
+  return Number.isFinite(parsed) ? parsed : undefined;
 }
 
 function parseCommon(obj: Record<string, unknown>): CardCommon {
@@ -682,6 +717,20 @@ export function parseEveCard(raw: string): EveCard | null {
       return { ...common, type: 'ranking', title: toLabel(obj.title) ?? toLabel(obj.heading), items };
     }
 
+    case 'reminder': {
+      const title = toLabel(obj.title ?? obj.text ?? obj.what);
+      const at = toEpoch(obj.at ?? obj.time ?? obj.when ?? obj.date ?? obj.deadline);
+      if (!title || at === undefined) return failWithFallback(obj);
+      return {
+        ...common,
+        type: 'reminder',
+        title,
+        at,
+        note: toBody(obj.note ?? obj.description),
+        chatID: toLabel(obj.chatID ?? obj.chatId ?? obj.sessionID ?? obj.sessionId),
+      };
+    }
+
     case 'score': {
       const home = toLabel(obj.home ?? obj.homeTeam ?? obj.team1);
       const away = toLabel(obj.away ?? obj.awayTeam ?? obj.team2);
@@ -751,6 +800,10 @@ export function renderCardsPrompt(): string {
     '- `ranking` — lista z oceną/ceną (obowiązkowe: `items` [{rank?,title,subtitle?,value?,tone?}]).',
     '- `score` — wynik meczu (obowiązkowe: `home`, `away`, `homeScore`, `awayScore`);',
     '  opcjonalnie `status` (np. "LIVE"), `minute`, `note`.',
+    '- `reminder` — przypomnienie z lokalnym powiadomieniem systemowym (obowiązkowe: `title`,',
+    '  `at` — znacznik epoch w milisekundach lub data ISO, np. "2027-01-01T18:00"); opcjonalnie',
+    '  `note` (dodatkowy tekst powiadomienia), `chatID` (id rozmowy — powiadomienie wróci do niej',
+    '  po kliknięciu). EVE zaplanuje powiadomienie na telefonie; zadziała także po restarcie.',
     '',
     '### Wspólne pola (każda karta)',
     '- `source`: {"name":"...","url":"https://..."} — NAZWA+URL źródła, wymagane przy danych',
@@ -770,6 +823,9 @@ export function renderCardsPrompt(): string {
     '  https (inne zostaną odrzucone). Nie wymyślaj źródła — podaj prawdziwe, jeśli znasz.',
     '- Podawaj wyłącznie dane, które naprawdę masz (np. z wyszukiwania w sieci). Nie wymyślaj',
     '  pogody, liczb, wyników ani lokalizacji; niepewne pole po prostu pomiń.',
+    '- Kartę `reminder` twórz tylko, gdy użytkownik wprost poprosi o przypomnienie ("przypomnij',
+    '  mi", "nie pozwól mi zapomnieć"). Jeśli nie podał godziny lub daty — najpierw dopytaj,',
+    '  nie zgaduj terminu. Jedna karta = jedno przypomnienie.',
     '- Gdy nie masz pewności, czy JSON się powiedzie — napisz odpowiedź zwykłym markdownem.',
   ].join('\n');
 }

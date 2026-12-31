@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget-picker preview: dark card, white ring, red centre dot (Nothing-style mark). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+  <path
+      android:fillColor="#111113"
+      android:pathData="M24,10 L84,10 A14,14 0 0 1 98,24 L98,84 A14,14 0 0 1 84,98 L24,98 A14,14 0 0 1 10,84 L10,24 A14,14 0 0 1 24,10 Z" />
+  <path
+      android:fillColor="#FFFFFF"
+      android:fillType="evenOdd"
+      android:pathData="M54,32 C41.85,32 32,41.85 32,54 C32,66.15 41.85,76 54,76 C66.15,76 76,66.15 76,54 C76,41.85 66.15,32 54,32 Z M54,38 C62.83,38 70,45.17 70,54 C70,62.83 62.83,70 54,70 C45.17,70 38,62.83 38,54 C38,45.17 45.17,38 54,38 Z" />
+  <path
+      android:fillColor="#D71921"
+      android:pathData="M54,48.5 a5.5,5.5 0,1 0 0,11 a5.5,5.5 0,1 0 0,-11 z" />
+</vector>

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,6 +6,7 @@ import Constants from 'expo-constants';
 import * as LocalAuthentication from 'expo-local-authentication';
 import {
   ArrowLeftRight,
+  Bell,
   Brain,
   Cpu,
   Download,
@@ -61,6 +62,34 @@ import { useConfirm } from '@/components/ConfirmProvider';
 import { useApp } from '@/state/AppProvider';
 import { exportConversationsToJson } from '@/utils/exportConversations';
 import { checkForUpdate, downloadUpdate, formatUpdateSize, installUpdate, type UpdateCheck } from '@/updater';
+import { areNotificationsEnabled, getNetworkStatus, requestNotificationPermission, type NetworkStatus } from '@eve/runtime';
+import { loadReminders, removeReminder, type SavedReminder } from '@/reminders';
+import { refreshWidget } from '@/widgets';
+
+/** Full date for the reminder list ("31 gru 18:00"). */
+function formatReminderWhen(at: number): string {
+  const when = new Date(at);
+  return Number.isFinite(when.getTime())
+    ? when.toLocaleString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    : '';
+}
+
+/** Human label for the connectivity row ("Wi-Fi · online", "sieć komórkowa · bez internetu"). */
+function networkLabel(status: NetworkStatus | null): string {
+  if (!status) return '…';
+  if (!status.available) return 'brak połączenia';
+  const type =
+    status.type === 'wifi'
+      ? 'Wi-Fi'
+      : status.type === 'cellular'
+        ? 'sieć komórkowa'
+        : status.type === 'ethernet'
+          ? 'Ethernet'
+          : status.type === 'vpn'
+            ? 'VPN'
+            : 'inna sieć';
+  return status.validated ? `${type} · online` : `${type} · bez internetu`;
+}
 
 const APP_VERSION = Constants.expoConfig?.version ?? '0.1.0';
 const SOURCE_URL = 'https://github.com/Grzesi-code/ProjektEVE';
@@ -127,6 +156,38 @@ export default function SettingsScreen() {
   const [updateProgress, setUpdateProgress] = useState(0);
   const [updateFileUri, setUpdateFileUri] = useState<string | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
+
+  // Local notifications: system permission, connectivity status, scheduled reminders.
+  const [notifGranted, setNotifGranted] = useState(true);
+  const [netStatus, setNetStatus] = useState<NetworkStatus | null>(null);
+  const [reminderList, setReminderList] = useState<SavedReminder[]>([]);
+
+  const reloadReminders = useCallback(async () => {
+    const list = await loadReminders();
+    list.sort((a, b) => a.at - b.at);
+    setReminderList(list);
+  }, []);
+
+  useEffect(() => {
+    void reloadReminders();
+    setNotifGranted(areNotificationsEnabled());
+    setNetStatus(getNetworkStatus());
+    const timer = setInterval(() => setNetStatus(getNetworkStatus()), 15_000);
+    return () => clearInterval(timer);
+  }, [reloadReminders]);
+
+  const onRequestNotifPermission = () => {
+    requestNotificationPermission();
+    setTimeout(() => setNotifGranted(areNotificationsEnabled()), 1500);
+  };
+
+  const onCancelReminder = (id: string) => {
+    void removeReminder(id).then(() => {
+      void reloadReminders();
+      void refreshWidget();
+      showNotice('Usunięto przypomnienie.');
+    });
+  };
 
   const configuredProviders = useMemo(() => new Set(credentials.map((c) => c.integrationID)), [credentials]);
   const engineRunning = engine.status === 'running';
@@ -576,6 +637,73 @@ export default function SettingsScreen() {
           />
         </Card>
 
+        {/* SIEĆ */}
+        <SectionLabel>SIEĆ</SectionLabel>
+        <Card padded={false}>
+          <ListRow
+            icon={Globe}
+            title="Połączenie z internetem"
+            subtitle="status systemowy (ConnectivityManager) — bez testowego ruchu"
+            value={networkLabel(netStatus)}
+          />
+        </Card>
+
+        {/* POWIADOMIENIA */}
+        <SectionLabel>POWIADOMIENIA</SectionLabel>
+        <Card padded={false}>
+          <ListRow
+            icon={Bell}
+            title="Powiadomienia lokalne"
+            subtitle="przypomnienia z czatów i nowe wersje — zero serwerów, zero push"
+            right={<Toggle value={settings.notifications} onValueChange={(v) => updateSettings({ notifications: v })} accessibilityLabel="Powiadomienia lokalne" />}
+          />
+          <Divider inset={16} />
+          <ListRow
+            icon={Bell}
+            title="Zgoda systemowa"
+            subtitle={notifGranted ? 'Android pozwala EVE na powiadomienia' : 'powiadomienia EVE są zablokowane w ustawieniach aplikacji'}
+            value={notifGranted ? 'dozwolone' : 'zablokowane'}
+            right={notifGranted ? undefined : <Pill label="Włącz" size="sm" tone="accent" onPress={onRequestNotifPermission} />}
+          />
+          <Divider inset={16} />
+          <ListRow
+            icon={Bell}
+            title="Przypomnienia z czatów"
+            subtitle="model planuje je kartą reminder; dotknięcie powiadomienia otwiera czat"
+            right={<Toggle value={settings.notifReminders} onValueChange={(v) => updateSettings({ notifReminders: v })} accessibilityLabel="Przypomnienia z czatów" />}
+          />
+          <Divider inset={16} />
+          <ListRow
+            icon={Bell}
+            title="Nowe wersje aplikacji"
+            subtitle="powiadomienie po znalezieniu aktualizacji na GitHubie"
+            right={<Toggle value={settings.notifUpdates} onValueChange={(v) => updateSettings({ notifUpdates: v })} accessibilityLabel="Nowe wersje aplikacji" />}
+          />
+          <Divider inset={16} />
+          <ListRow
+            icon={Bell}
+            title="Sprawdzanie przy starcie"
+            subtitle="jedno zapytanie do api.github.com przy uruchomieniu; bez danych osobowych"
+            right={<Toggle value={settings.notifAutoUpdateCheck} onValueChange={(v) => updateSettings({ notifAutoUpdateCheck: v })} accessibilityLabel="Sprawdzanie przy starcie" />}
+          />
+        </Card>
+        {reminderList.length > 0 ? (
+          <Card padded={false} style={{ marginTop: space.sm }}>
+            {reminderList.slice(0, 8).map((reminder, i) => (
+              <View key={reminder.id}>
+                {i > 0 ? <Divider inset={16} /> : null}
+                <ListRow
+                  icon={Bell}
+                  title={reminder.title}
+                  subtitle={formatReminderWhen(reminder.at)}
+                  value={reminder.at < Date.now() ? 'minione' : undefined}
+                  right={<Pill label="Usuń" size="sm" tone="outline" onPress={() => onCancelReminder(reminder.id)} />}
+                />
+              </View>
+            ))}
+          </Card>
+        ) : null}
+
         {/* AKTUALIZACJE */}
         <SectionLabel>AKTUALIZACJE</SectionLabel>
         <Card>
@@ -643,7 +771,7 @@ export default function SettingsScreen() {
             ) : null}
           </View>
           <AppText variant="caption" color={colors.textFaint} style={{ marginTop: space.sm, fontSize: 11, lineHeight: 16 }}>
-            pobieranie tylko z api.github.com · ostateczną instalację potwierdza Android — bez tego żadna aplikacja nie zainstaluje się "po cichu"
+            sprawdzanie przez api.github.com · pobieranie z GitHub Releases (github.com) · ostateczną instalację potwierdza Android — bez tego żadna aplikacja nie zainstaluje się "po cichu"
           </AppText>
         </Card>
 

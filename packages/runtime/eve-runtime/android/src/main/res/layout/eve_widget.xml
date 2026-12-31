@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- EVE home-screen widget (2x2): upcoming reminders + open-app button. Nothing style:
+     near-black card, white type, red accent. Rows are filled by EveWidget.kt from the
+     last JSON payload pushed by the JS layer. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/eve_widget_bg"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+  <LinearLayout
+      android:id="@+id/widget_header"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:gravity="center_vertical"
+      android:orientation="horizontal">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="EVE"
+        android:textColor="#FFFFFF"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+
+    <View
+        android:layout_width="0dp"
+        android:layout_height="1dp"
+        android:layout_weight="1" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="przypomnienia"
+        android:textColor="#6B6B73"
+        android:textSize="10sp" />
+  </LinearLayout>
+
+  <TextView
+      android:id="@+id/widget_empty"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="10dp"
+      android:text="Brak zaplanowanych przypomnień"
+      android:textColor="#A1A1AA"
+      android:textSize="12sp" />
+
+  <LinearLayout
+      android:id="@+id/widget_row0"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="8dp"
+      android:orientation="horizontal"
+      android:visibility="gone">
+
+    <TextView
+        android:id="@+id/widget_row0_l1"
+        android:layout_width="78dp"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:textColor="#A1A1AA"
+        android:textSize="11sp" />
+
+    <TextView
+        android:id="@+id/widget_row0_l2"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textColor="#FFFFFF"
+        android:textSize="12sp" />
+  </LinearLayout>
+
+  <LinearLayout
+      android:id="@+id/widget_row1"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="6dp"
+      android:orientation="horizontal"
+      android:visibility="gone">
+
+    <TextView
+        android:id="@+id/widget_row1_l1"
+        android:layout_width="78dp"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:textColor="#A1A1AA"
+        android:textSize="11sp" />
+
+    <TextView
+        android:id="@+id/widget_row1_l2"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textColor="#FFFFFF"
+        android:textSize="12sp" />
+  </LinearLayout>
+
+  <LinearLayout
+      android:id="@+id/widget_row2"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="6dp"
+      android:orientation="horizontal"
+      android:visibility="gone">
+
+    <TextView
+        android:id="@+id/widget_row2_l1"
+        android:layout_width="78dp"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:textColor="#A1A1AA"
+        android:textSize="11sp" />
+
+    <TextView
+        android:id="@+id/widget_row2_l2"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textColor="#FFFFFF"
+        android:textSize="12sp" />
+  </LinearLayout>
+
+  <View
+      android:layout_width="match_parent"
+      android:layout_height="0dp"
+      android:layout_weight="1" />
+
+  <TextView
+      android:id="@+id/widget_button"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:background="@drawable/eve_widget_btn"
+      android:gravity="center"
+      android:paddingTop="7dp"
+      android:paddingBottom="7dp"
+      android:text="Otwórz EVE"
+      android:textColor="#FFFFFF"
+      android:textSize="12sp"
+      android:textStyle="bold" />
+</LinearLayout>

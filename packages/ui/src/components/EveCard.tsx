@@ -3,6 +3,7 @@ import { Animated, Image, Linking, Pressable, ScrollView, StyleSheet, View } fro
 import {
   AlertTriangle,
   BarChart3,
+  Bell,
   Book,
   Briefcase,
   Car,
@@ -919,6 +920,29 @@ function ScoreContent({ card }: { card: Extract<EveCard, { type: 'score' }> }) {
   );
 }
 
+function ReminderContent({ card }: { card: Extract<EveCard, { type: 'reminder' }> }) {
+  const when = new Date(card.at);
+  const label = Number.isFinite(when.getTime())
+    ? when.toLocaleString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
+    : '';
+  const past = card.at < Date.now();
+  return (
+    <>
+      <Head icon={Bell} title={card.title} subtitle={label || undefined} badge={past ? 'PO MINIE' : 'PRZYPOMNIENIE'} />
+      {card.note ? (
+        <AppText variant="callout" color={colors.textMuted} selectable style={{ lineHeight: 21, fontSize: 14 }}>
+          {card.note}
+        </AppText>
+      ) : null}
+      {!past ? (
+        <AppText variant="mono" color={colors.textFaint} style={{ fontSize: 10, lineHeight: 14 }}>
+          zaplanowane lokalnie w EVE — powiadomienie zadziała także po restarcie telefonu
+        </AppText>
+      ) : null}
+    </>
+  );
+}
+
 /* ----------------------------------- export ----------------------------------- */
 
 export type EveCardViewProps = {
@@ -1008,6 +1032,12 @@ export function EveCardView({ card, onOpenLink, onCopyText }: EveCardViewProps) 
       return (
         <CardShell card={card} onOpenLink={onOpenLink} onCopyText={onCopyText}>
           <ScoreContent card={card} />
+        </CardShell>
+      );
+    case 'reminder':
+      return (
+        <CardShell card={card} onOpenLink={onOpenLink} onCopyText={onCopyText}>
+          <ReminderContent card={card} />
         </CardShell>
       );
     default:

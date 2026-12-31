@@ -44,12 +44,30 @@ type EveRuntimeNativeModule = {
   writeOpenCodeConfig(json: string): boolean;
   writeSearchKeys(json: string): boolean;
   installApk(path: string): boolean;
+  areNotificationsEnabled(): boolean;
+  requestNotificationPermission(): boolean;
+  notifyNow(category: string, title: string, body: string, deepLink: string): boolean;
+  scheduleReminder(id: string, title: string, body: string, atMillis: number, deepLink: string): boolean;
+  cancelReminder(id: string): boolean;
+  listReminders(): string;
+  syncReminders(json: string): boolean;
+  getNetworkStatus(): string;
+  updateWidget(json: string): boolean;
   getStorageSnapshot(): NativeStorageSnapshot;
   clearStorageCache(): number;
   clearStorageModels(): number;
   clearStorageLogs(): number;
   clearStorageHistory(): number;
 };
+
+/** Notification categories (channels) — designed for extension; `chat`/`engine` are reserved. */
+export type NotificationCategory = 'reminder' | 'update' | 'chat' | 'engine';
+
+/** One locally scheduled reminder (mirrored natively for alarms + reboot survival). */
+export type ScheduledReminder = { id: string; title: string; body: string; at: number; deepLink?: string };
+
+/** Internet connectivity as reported by ConnectivityManager (no test traffic is sent). */
+export type NetworkStatus = { available: boolean; validated: boolean; type: 'none' | 'wifi' | 'cellular' | 'ethernet' | 'vpn' | 'other' };
 
 const EMPTY_STORAGE: NativeStorageSnapshot = { files: [], truncated: false, apkBytes: 0, nativeLibBytes: 0 };
 
@@ -183,6 +201,125 @@ export function installApk(path: string): boolean {
     return native.installApk(path);
   } catch {
     return false;
+  }
+}
+
+/* ------------------------------ notifications ------------------------------ */
+
+/** True when the system allows EVE to post notifications. False outside Android. */
+export function areNotificationsEnabled(): boolean {
+  const native = getNative();
+  if (!native) return false;
+  try {
+    return native.areNotificationsEnabled();
+  } catch {
+    return false;
+  }
+}
+
+/** Asks for POST_NOTIFICATIONS (Android 13+): system dialog or the app's notification settings. */
+export function requestNotificationPermission(): void {
+  try {
+    getNative()?.requestNotificationPermission();
+  } catch {
+    // never block the UI on a permission prompt
+  }
+}
+
+/** Posts an immediate notification for a category; `deepLink` (eve://…) opens the app on tap. */
+export function notifyNow(category: NotificationCategory, title: string, body: string, deepLink?: string): boolean {
+  const native = getNative();
+  if (!native) return false;
+  try {
+    return native.notifyNow(category, title, body, deepLink ?? '');
+  } catch {
+    return false;
+  }
+}
+
+/** Adds or replaces one pending reminder (epoch milliseconds). Past times are not armed. */
+export function scheduleReminder(reminder: ScheduledReminder): boolean {
+  const native = getNative();
+  if (!native) return false;
+  try {
+    return native.scheduleReminder(reminder.id, reminder.title, reminder.body, reminder.at, reminder.deepLink ?? '');
+  } catch {
+    return false;
+  }
+}
+
+/** Cancels one pending reminder by id. */
+export function cancelReminder(id: string): boolean {
+  const native = getNative();
+  if (!native) return false;
+  try {
+    return native.cancelReminder(id);
+  } catch {
+    return false;
+  }
+}
+
+/** Pending reminders from the native mirror (JS storage stays the source of truth). */
+export function listReminders(): ScheduledReminder[] {
+  const native = getNative();
+  if (!native) return [];
+  try {
+    const parsed = JSON.parse(native.listReminders()) as Array<Partial<ScheduledReminder>>;
+    return parsed
+      .filter((r): r is ScheduledReminder => typeof r?.id === 'string' && typeof r?.at === 'number')
+      .map((r) => ({ id: r.id, title: r.title ?? '', body: r.body ?? '', at: r.at, deepLink: r.deepLink || undefined }));
+  } catch {
+    return [];
+  }
+}
+
+/** Replaces the whole native pending mirror (boot sync). */
+export function syncReminders(reminders: ScheduledReminder[]): boolean {
+  const native = getNative();
+  if (!native) return false;
+  try {
+    return native.syncReminders(JSON.stringify(reminders));
+  } catch {
+    return false;
+  }
+}
+
+/* --------------------------------- widgets --------------------------------- */
+
+/** One pre-formatted widget row (labels are built in JS, the widget only renders text). */
+export type WidgetRow = { line1: string; line2: string; deepLink?: string };
+
+/** Pushes the home-screen widget payload; the native provider rebuilds every instance. */
+export function updateWidget(payload: { empty: boolean; rows: WidgetRow[] }): boolean {
+  const native = getNative();
+  if (!native) return false;
+  try {
+    return native.updateWidget(JSON.stringify(payload));
+  } catch {
+    return false;
+  }
+}
+
+/* --------------------------------- network --------------------------------- */
+
+/**
+ * Internet connectivity status from ConnectivityManager. `validated` distinguishes "connected to
+ * a network" from "the network actually reaches the internet" (captive portals, broken Wi-Fi).
+ */
+export function getNetworkStatus(): NetworkStatus {
+  const fallback: NetworkStatus = { available: false, validated: false, type: 'none' };
+  const native = getNative();
+  if (!native) return fallback;
+  try {
+    const parsed = JSON.parse(native.getNetworkStatus()) as Partial<NetworkStatus>;
+    const type = parsed.type;
+    return {
+      available: Boolean(parsed.available),
+      validated: Boolean(parsed.validated),
+      type: type === 'wifi' || type === 'cellular' || type === 'ethernet' || type === 'vpn' || type === 'other' ? type : 'none',
+    };
+  } catch {
+    return fallback;
   }
 }
 
