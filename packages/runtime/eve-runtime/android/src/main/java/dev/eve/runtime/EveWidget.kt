@@ -86,7 +86,7 @@ object EveWidget {
     views.setOnClickPendingIntent(R.id.widget_button, openApp)
     var used = 0
     try {
-      val array: JSONArray = if (json != null) JSONObject(json).optJSONArray("rows") else null
+      val array: JSONArray? = if (json != null) JSONObject(json).optJSONArray("rows") else null
       if (array != null) {
         for (i in 0 until minOf(array.length(), MAX_ROWS)) {
           val row = array.optJSONObject(i) ?: continue

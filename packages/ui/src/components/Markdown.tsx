@@ -315,7 +315,7 @@ export function Markdown({ text, onCopyCode, onOpenLink }: MarkdownProps) {
           case 'heading': {
             const isBig = block.level <= 2;
             return (
-              <AppText key={bi} variant={isBig ? 'heading' : 'body'} weight="semibold" style={{ marginTop: bi === 0 ? 0 : space.xs }}>
+              <AppText key={bi} variant={isBig ? 'heading' : 'body'} weight="semibold" selectable style={{ marginTop: bi === 0 ? 0 : space.xs }}>
                 {renderInline(block.text, `h${bi}`, { onOpenLink })}
               </AppText>
             );
@@ -323,7 +323,7 @@ export function Markdown({ text, onCopyCode, onOpenLink }: MarkdownProps) {
           case 'quote':
             return (
               <View key={bi} style={styles.quote}>
-                <AppText variant="callout" color={colors.textMuted}>
+                <AppText variant="callout" color={colors.textMuted} selectable>
                   {renderInline(block.lines.join('\n'), `q${bi}`, { onOpenLink })}
                 </AppText>
               </View>
@@ -350,7 +350,7 @@ export function Markdown({ text, onCopyCode, onOpenLink }: MarkdownProps) {
                     ) : (
                       <View style={[styles.bullet, item.level > 0 ? styles.bulletSub : null]} />
                     )}
-                    <AppText variant="body" style={styles.listText}>
+                    <AppText variant="body" style={styles.listText} selectable>
                       {renderInline(item.text, `l${bi}-${ii}`, { onOpenLink })}
                     </AppText>
                   </View>
@@ -360,7 +360,7 @@ export function Markdown({ text, onCopyCode, onOpenLink }: MarkdownProps) {
           case 'paragraph':
           default:
             return (
-              <AppText key={bi} variant="body" style={{ lineHeight: 25 }}>
+              <AppText key={bi} variant="body" style={{ lineHeight: 25 }} selectable>
                 {renderInline(block.lines.join('\n'), `p${bi}`, { onOpenLink })}
               </AppText>
             );

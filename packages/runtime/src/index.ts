@@ -53,6 +53,8 @@ type EveRuntimeNativeModule = {
   syncReminders(json: string): boolean;
   getNetworkStatus(): string;
   updateWidget(json: string): boolean;
+  hasClipboardImage(): boolean;
+  getClipboardImage(): string | null;
   getStorageSnapshot(): NativeStorageSnapshot;
   clearStorageCache(): number;
   clearStorageModels(): number;
@@ -320,6 +322,26 @@ export function getNetworkStatus(): NetworkStatus {
     };
   } catch {
     return fallback;
+  }
+}
+
+/* -------------------------------- clipboard -------------------------------- */
+
+/** True when the system clipboard holds an image (cheap check; requires app focus on Android 10+). */
+export function hasClipboardImage(): boolean {
+  try {
+    return getNative()?.hasClipboardImage() ?? false;
+  } catch {
+    return false;
+  }
+}
+
+/** First clipboard image as base64 (no data: prefix), null when absent or over 25 MB. */
+export function getClipboardImage(): string | null {
+  try {
+    return getNative()?.getClipboardImage() ?? null;
+  } catch {
+    return null;
   }
 }
 

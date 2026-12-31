@@ -32,6 +32,34 @@ duży update).
   Advisories (usunięto adres e-mail z `SECURITY.md`), a historyczny wpis `0.1.0-alpha.1`
   skrócono do faktów o projekcie.
 
+## [0.6.9] - 2026-12-31
+
+Ergonomia czatu i poprawki: wklejanie ze schowka (tekst i zdjęcia), zaznaczanie tekstu
+wiadomości, uspokojone przewijanie długich rozmów.
+
+### Added
+- **Wklejanie ze schowka**: przycisk wklejania przy „+" kompozyora, gdy schowek ma treść —
+  tekst trafia do pola wiadomości, obraz (np. zrzut ekranu skopiowany w galerii) jako załącznik.
+  Obrazki odczytuje moduł natywny (`ClipboardManager`, do 25 MB, format z magic bytes);
+  Android 10+ wymaga fokusu aplikacji — schowek odświeża się przy fokusie pola i po wejściu
+  na ekran.
+- **Przycisk „przewiń do najnowszych"**: pojawia się po odsunięciu listy o ponad ~320 px
+  (jak strzałka w ChatGPT), przywraca auto-śledzenie i dowija do najnowszej wiadomości.
+
+### Fixed
+- **Zaznaczanie tekstu**: akapity, nagłówki, listy i cytaty odpowiedzi oraz ciała kart —
+  długie naciśnięcie zaznacza fragment i uruchamia systemowe menu kopiowania (wcześniej
+  kopiowano wyłącznie całe wartości kafelków i przyciskami „KOPIUJ").
+- **Stabilne przewijanie długich rozmów**: zlapanie serii wywołań `scrollToEnd` (streaming
+  generował kilka wywołań na klatkę — stąd „palpitacje" i skoki na długich historiach),
+  usunięcie wyzwalacza `onLayout`, `scrollEventThrottle` 16 → 64, okienkowanie listy
+  (`windowSize` 11, `initialNumToRender` 12, `maxToRenderPerBatch` 10), próg auto-śledzenia
+  72 → 100 px.
+- **Błędy kompilacji modułu `eve-runtime`** z commita 0.6.8 (`currentActivity` zamiast
+  nieistniejącego `reactActivity`; znullable `JSONArray` w `EveWidget`) — naprawione w tej
+  wersji; tag `v0.6.8` pozostaje kamieniem milowym źródeł, pierwszy APK z powiadomieniami
+  i widżetami to niniejsze wydanie.
+
 ## [0.6.8] - 2026-12-31
 
 Lokalne powiadomienia (przypomnienia zadań i aktualizacje aplikacji), widżet ekranu główny

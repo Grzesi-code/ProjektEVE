@@ -1,7 +1,7 @@
 package dev.eve.runtime
 
 import android.Manifest
-import android.app.Activity
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
@@ -344,8 +344,8 @@ class EveRuntimeModule : Module() {
     Function("requestNotificationPermission") {
       val ctx = context()
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !EveNotifier.areEnabled(ctx)) {
-        val activity = appContext.reactActivity
-        if (activity is Activity) {
+        val activity = appContext.currentActivity
+        if (activity != null) {
           ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4711)
         } else {
           runCatching {
@@ -427,6 +427,47 @@ class EveRuntimeModule : Module() {
 
     /** Stores the widget payload (JSON from JS) and rebuilds every EVE widget instance. */
     Function("updateWidget") { json: String -> EveWidget.save(context(), json) }
+
+    /* -------------------------------- clipboard -------------------------------- */
+
+    /**
+     * Cheap check for an image in the system clipboard (no bytes are read). Android 10+ only
+     * allows clipboard access while the app has window focus — the chat composer satisfies that.
+     */
+    Function("hasClipboardImage") {
+      try {
+        val cm = context().getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return@Function false
+        val clip = cm.primaryClip ?: return@Function false
+        if (clip.itemCount == 0) return@Function false
+        for (i in 0 until clip.itemCount) {
+          if (clip.getItemAt(i).uri != null) return@Function true
+        }
+        false
+      } catch (_: Throwable) {
+        false
+      }
+    }
+
+    /**
+     * First clipboard image as base64 (original bytes: JPEG/PNG/…; the JS layer sniffs the
+     * format from the magic bytes). Null when there is no image or it exceeds 25 MB.
+     */
+    Function("getClipboardImage") {
+      try {
+        val cm = context().getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return@Function null
+        val clip = cm.primaryClip ?: return@Function null
+        val maxBytes = 25L * 1024 * 1024
+        for (i in 0 until clip.itemCount) {
+          val uri = clip.getItemAt(i).uri ?: continue
+          val bytes = context().contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: continue
+          if (bytes.isEmpty() || bytes.size > maxBytes) continue
+          return@Function android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        }
+        null
+      } catch (_: Throwable) {
+        null
+      }
+    }
 
     /** Writes one of the two generated memory files (AGENTS.md / MEMORY.md) atomically. */
     Function("writeMemoryFile") { name: String, content: String ->

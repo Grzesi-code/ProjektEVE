@@ -20,11 +20,13 @@ import { File as FsFile } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowUp,
   Brain,
   Camera,
   Check,
+  ClipboardPaste,
   Copy,
   FilePlus,
   FileText,
@@ -58,6 +60,7 @@ import {
   TypingDots,
   useKeyboardHeight,
 } from '@eve/ui';
+import { getClipboardImage, hasClipboardImage } from '@eve/runtime';
 import {
   formatCoords,
   resolveChatModes,
@@ -196,6 +199,9 @@ export default function ChatScreen() {
   const [sending, setSending] = useState(false);
   const [modelSheet, setModelSheet] = useState(false);
   const [attachSheet, setAttachSheet] = useState(false);
+  const [clipText, setClipText] = useState('');
+  const [clipHasImage, setClipHasImage] = useState(false);
+  const [showScrollDown, setShowScrollDown] = useState(false);
   const [menuSheet, setMenuSheet] = useState(false);
   const [renameValue, setRenameValue] = useState('');
   const [refreshModelsBusy, setRefreshModelsBusy] = useState(false);
@@ -261,15 +267,23 @@ export default function ChatScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [adapter, sessionID]);
 
-  // Scroll to the newest content as it streams in.
+  // Scroll to the newest content as it streams in. Streaming deltas fire many calls per
+  // second; coalescing them into one requestAnimationFrame removes the "pulsing"/jumping
+  // scroll on long conversations (several callers would otherwise fight inside one frame).
+  const scrollRafRef = useRef<number | null>(null);
   const scrollToEnd = useCallback((animated = true) => {
     if (!autoFollowRef.current) return;
-    requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated }));
+    if (scrollRafRef.current !== null) return;
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      listRef.current?.scrollToEnd({ animated });
+    });
   }, []);
   const handleListScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
     const distanceFromEnd = contentSize.height - (contentOffset.y + layoutMeasurement.height);
-    if (distanceFromEnd <= 72) autoFollowRef.current = true;
+    if (distanceFromEnd <= 100) autoFollowRef.current = true;
+    setShowScrollDown(distanceFromEnd > 320);
   }, []);
   const handleScrollBeginDrag = useCallback(() => {
     // Stop following immediately on touch, before the first scroll event arrives.
@@ -282,6 +296,60 @@ export default function ChatScreen() {
   useEffect(() => {
     if (streaming) scrollToEnd(false);
   }, [lastTextLength, streaming, scrollToEnd]);
+
+  // Clipboard paste: text via expo-clipboard, images via the native module (Android 10+ only
+  // allows clipboard reads while the app has window focus — hence the refresh on focus/mount).
+  const refreshClipboard = useCallback(async () => {
+    try {
+      const t = (await Clipboard.getStringAsync()) ?? '';
+      setClipText(t.trim().length > 0 && t.length <= 20_000 ? t : '');
+      setClipHasImage(hasClipboardImage());
+    } catch {
+      setClipText('');
+      setClipHasImage(false);
+    }
+  }, []);
+  useEffect(() => {
+    void refreshClipboard();
+  }, [refreshClipboard]);
+
+  const onPasteFromClipboard = () => {
+    haptic('select');
+    if (clipHasImage) {
+      const base64 = getClipboardImage();
+      if (!base64) {
+        setClipHasImage(false);
+        showNotice('Schowek nie zawiera zdjęcia.');
+        return;
+      }
+      if (attachments.length >= MAX_ATTACHMENTS) {
+        showNotice(`Możesz dodać maksymalnie ${MAX_ATTACHMENTS} załączniki.`);
+        return;
+      }
+      // Magic bytes decide the format: JPEG base64 starts with "/9j/", PNG with "iVBOR".
+      const mime = base64.startsWith('/9j/') ? 'image/jpeg' : base64.startsWith('iVBOR') ? 'image/png' : 'image/jpeg';
+      setAttachments((prev) =>
+        [
+          ...prev,
+          {
+            id: newAttachmentID(),
+            kind: 'image' as const,
+            uri: `data:${mime};base64,${base64}`,
+            mime,
+            name: `schowek-${Date.now().toString(36)}.${mime === 'image/jpeg' ? 'jpg' : 'png'}`,
+            data: base64,
+          },
+        ].slice(0, MAX_ATTACHMENTS),
+      );
+      setClipHasImage(false);
+      showNotice('Dodano zdjęcie ze schowka.');
+      return;
+    }
+    if (clipText) {
+      setText((prev) => (prev.trim().length > 0 ? `${prev}\n${clipText}` : clipText));
+      setClipText('');
+    }
+  };
 
   const doSend = useCallback(async () => {
     const body = text;
@@ -655,11 +723,14 @@ export default function ChatScreen() {
           contentContainerStyle={styles.messages}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
-          scrollEventThrottle={16}
+          scrollEventThrottle={64}
+          windowSize={11}
+          initialNumToRender={12}
+          maxToRenderPerBatch={10}
+          updateCellsBatchingPeriod={50}
           onScroll={handleListScroll}
           onScrollBeginDrag={handleScrollBeginDrag}
           onContentSizeChange={() => scrollToEnd(false)}
-          onLayout={() => scrollToEnd(false)}
           ListHeaderComponent={
             !adapter ? (
               <Card style={{ marginBottom: space.md }}>
@@ -689,6 +760,21 @@ export default function ChatScreen() {
           }
         />
         )}
+        {showScrollDown ? (
+          <View style={styles.scrollDownWrap} pointerEvents="box-none">
+            <CircleButton
+              icon={ArrowDown}
+              accessibilityLabel="Przewiń do najnowszych wiadomości"
+              size={40}
+              iconSize={18}
+              onPress={() => {
+                autoFollowRef.current = true;
+                setShowScrollDown(false);
+                listRef.current?.scrollToEnd({ animated: true });
+              }}
+            />
+          </View>
+        ) : null}
       </View>
 
       {state.error && !streaming ? (
@@ -799,10 +885,21 @@ export default function ChatScreen() {
             multiline
             style={styles.input}
             editable={Boolean(adapter)}
+            onFocus={() => void refreshClipboard()}
           />
 
           <View style={styles.composerRow}>
             <CircleButton icon={Plus} accessibilityLabel="Dodaj załącznik" size={40} iconSize={20} onPress={() => setAttachSheet(true)} disabled={!adapter || streaming} />
+            {clipText || clipHasImage ? (
+              <CircleButton
+                icon={ClipboardPaste}
+                accessibilityLabel={clipHasImage ? 'Wklej zdjęcie ze schowka' : 'Wklej tekst ze schowka'}
+                variant="ghost"
+                size={40}
+                iconSize={19}
+                onPress={onPasteFromClipboard}
+              />
+            ) : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Model: ${modelLabel}. Zmień model`}
@@ -1266,6 +1363,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   thinkingRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.md, paddingHorizontal: 4 },
+  scrollDownWrap: { position: 'absolute', right: space.lg, bottom: space.md, zIndex: 10 },
 
   userWrap: { alignItems: 'flex-end', marginBottom: space.lg },
   userBubble: {
