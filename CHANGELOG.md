@@ -28,7 +28,9 @@ duży update).
   brak podpisów AI, zakaz edycji `.gitignore` i zmiany historii gita bez zgody użytkownika.
 - **Porządki**: usunięto odwołania do niepublikowanych plików `docs/` z CHANGELOG i komentarzy
   w kodzie, poprawiono uszkodzone kodowanie opisu `packages/ui/package.json` oraz przykłady
-  w `AGENTS.md`.
+  w `AGENTS.md`. Zgłoszenia bezpieczeństwa przyjmowane są wyłącznie przez GitHub Security
+  Advisories (usunięto adres e-mail z `SECURITY.md`), a historyczny wpis `0.1.0-alpha.1`
+  skrócono do faktów o projekcie.
 
 ## [0.6.7] - 2026-12-31
 
@@ -379,59 +381,23 @@ Pierwsza działająca wersja: lokalny silnik OpenCode na telefonie + czat + kluc
 
 ## [0.1.0-alpha.1] — 2026-12-29
 
-Pierwsze wydanie: plan i research, jeszcze bez kodu aplikacji.
+Pierwsze wydanie: koncepcja i dokumentacja projektu, jeszcze bez kodu aplikacji.
 
 ### Added
-- `README.md` — opis projektu, status, planowana struktura repo.
-- Dokumentacja architektury (lokalna) — **OpenCode jako backend, wszystko lokalnie**: telefon (Android) →
-  OpenCode na telefonie (`127.0.0.1` w osadzonym Linuksie) → model z kluczem użytkownika
-  (BYOK / lokalny model) → odpowiedź; open source MIT, zero hostingu, zero kont, zero chmury;
-  warstwy asystenta (czat, obrazy, web search, głos, pamięć, integracje telefonu), ryzyka, źródła.
-- Dokumentacja researchu (lokalna) — istniejące aplikacje (oficjalne OpenCode Mobile i klienci
-  społecznościowi), możliwości OpenCode V2 (API, `@opencode/client`, `@opencode/sdk`, pairing,
-  push, głos), hosting OpenCode w chmurze (§3.8), porównanie stacków, sposoby łączności
-  z każdego miejsca, bezpieczeństwo, ryzyka i źródła.
-- Dokumentacja planu (lokalna) — wizja (lokalny asystent AI na Androidzie, OpenCode jako backend, MIT),
-  zakres 0.1 (in/out of scope), architektura
-  (mobile + `services/cloud`), przepływy UX, ekrany, roadmapa `0.1.0-alpha.2` → `0.1.0`,
-  testy, CI/CD, ryzyka, kierunki po 0.1.
-- Dokumentacja wersjonowania (lokalna) — zasady SemVer z prerelease, kanały alpha/beta/stable,
-  build numbers, proces wydawniczy.
-- Dokumentacja zasad MCP (lokalna) — zasada **niezależności od MCP** (nie zakaz): rdzeń działa
-  w 100% bez MCP, MCP może istnieć jako opcjonalny dodatek (później, w osobnym module,
-  za feature flagą), tabela funkcji, sposób egzekwowania (rozdział pakietów, check w CI,
-  test „no-MCP”, przeglądy na koniec kamieni milowych).
+- `README.md` — opis projektu, status i planowana struktura repozytorium.
+- Dokumentacja projektowa (lokalna): architektura, research istniejących klientów OpenCode,
+  plan zakresu 0.1, zasady wersjonowania SemVer oraz zasada niezależności od MCP.
 - `CHANGELOG.md` — ten plik.
 
 ### Changed
-- **Decyzja (30.12.2026): runtime = najpierw natywny build OpenCode pod Androida (Bionic, arm64,
-  bez Linuksa) — droga A**; proot (B) tylko jako fallback. Kryteria A dopisane w
-  dokumentacji architektury (sekcja 2.1; pełne `/api/*` + SSE, stabilny start, foreground service,
-  start < ~5 s, rozsądny RAM/bateria).
-- Dokumentacja architektury (sekcja 2.1), planu i researchu (sekcja 3.8): runtime na Androidzie —
-  **natywny build OpenCode/aarch64 (Bionic) bez Linuksa** jako rekomendacja (społecznościowe
-  buildy: `bd-loser/opencode-bionic`, `DARKBOYJYOTI/termux-opencode`, `murafdev/opencode-termux`,
-  `Astreele/opencode-android`), **minimalny rootfs w proot** jako fallback (wzorzec
-  `opencode-mobile-next`). VM odrzucony jako overkill. Decyzja po spike'u `alpha.2`.
-- **Ostateczny kierunek (29.12.2026):** EVE to **open source (MIT) codzienny asystent AI na
-  Androidzie**, w którym **OpenCode jest lokalnym backendem na telefonie** (`opencode serve`
-  na `127.0.0.1` w osadzonym środowisku Linux), a modele działają na kluczach użytkownika
-  (BYOK) lub lokalnym modelu. **Zero hostingu, zero kont, zero chmury EVE, zero telemetrii.**
-  Usunięto dokumentację EVE Cloud i zastąpiono ją dokumentacją architektury; zaktualizowano
-  `README.md` oraz dokumentację wewnętrzną (plan, research, zasady MCP, wersjonowanie).
-  **Tylko Android** — iOS nie jest wspierany.
-- Wcześniejsze notatki z tego samego dnia (EVE Cloud / Cloudflare Durable Object, potem
-  warstwy „Projekt/workspace”, „Telefon jako pełny agent (Android)”, „parowanie z laptopem”)
-  są **nieaktualne** — zastąpione kierunkiem lokalnym.
-- Research (sekcja 3.7): audyt kodu oficjalnej aplikacji `anomalyco/opencode-mobile` —
-  znaleziono realne użycie MCP (client-MCP WebSocket `/api/experimental/client-mcp`,
-  MCP Apps, panel MCP w ustawieniach). EVE zachowuje niezależność: w 0.1 zero kodu MCP,
-  później MCP tylko jako opcjonalny moduł.
-- Polityka MCP przeformułowana z „zero MCP / zakaz” na **„niezależność od MCP”**:
-  MCP może być, ale nigdy nie może być wymagany (dokumentacja wewnętrzna: plan, research
-  sekcja 3.6).
-- *(historia tego samego dnia)* przejście przez kierunek „EVE Cloud” (odrzucony) do kierunku
-  finalnego: lokalny OpenCode na Androidzie.
+- Ustalono kierunek projektu: **open source (MIT) lokalny asystent AI na Androidzie**,
+  w którym OpenCode działa jako backend na telefonie (`127.0.0.1`), a modele są wywoływane
+  z kluczem użytkownika (BYOK) lub lokalnie. Zero hostingu, kont, chmury EVE i telemetrii.
+  Tylko Android — iOS nie jest wspierany.
+- Docelowy runtime: natywny build OpenCode pod Androida (Bionic, arm64) jako wariant
+  podstawowy, minimalny rootfs w proot jako rozwiązanie zapasowe.
+- Zasada niezależności od MCP: rdzeń działa w pełni bez MCP, a MCP może istnieć wyłącznie
+  jako opcjonalny dodatek w osobnym module.
 
 [Unreleased]: https://github.com/Grzesi-code/ProjektEVE/compare/v0.6.7...HEAD
 [0.5.0]: https://github.com/Grzesi-code/ProjektEVE/releases/tag/v0.5.0

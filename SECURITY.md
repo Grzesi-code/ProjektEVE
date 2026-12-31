@@ -2,8 +2,8 @@
 
 ## Zgłoszenie luki
 
-Zgłoszenia: e-mail [grzesi.code@gmail.com](mailto:grzesi.code@gmail.com) lub prywatne zgłoszenie
-security na GitHubie (Settings → Security → Advisories). Prosimy o:
+Zgłoszenia należy przesyłać przez prywatne zgłoszenie bezpieczeństwa na GitHubie
+(zakładka `Security` → `Advisories` → `Report a vulnerability`). Prosimy o:
 
 - opis problemu i wersję aplikacji (`Ustawienia → O aplikacji`),
 - kroki odtworzenia lub dowód pojęcia,
