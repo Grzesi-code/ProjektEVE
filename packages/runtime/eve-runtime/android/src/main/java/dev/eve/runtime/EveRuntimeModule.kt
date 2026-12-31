@@ -2,6 +2,7 @@ package dev.eve.runtime
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import org.json.JSONObject
@@ -297,6 +298,31 @@ class EveRuntimeModule : Module() {
         }
       }
       true
+    }
+
+    /**
+     * Opens the Android system installer for a downloaded update APK (`EVE-x.y.z-arm64.apk` in the
+     * app cache). The final "Install" tap happens in the system dialog — Android does not allow
+     * silent sideloading without root/device owner. The cache file is served through
+     * expo-file-system's FileProvider (authority `<pkg>.FileSystemFileProvider`, segment
+     * `cached_expo_files` covers the whole cache dir), so no provider of our own is needed.
+     */
+    Function("installApk") { path: String ->
+      try {
+        val file = File(path.removePrefix("file://"))
+        if (!file.exists() || !file.name.endsWith(".apk")) return@Function false
+        val ctx = context()
+        val relative = file.relativeTo(ctx.cacheDir).path.replace('\\', '/')
+        val uri = Uri.parse("content://${ctx.packageName}.FileSystemFileProvider/cached_expo_files/$relative")
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+          setDataAndType(uri, "application/vnd.android.package-archive")
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        ctx.startActivity(intent)
+        true
+      } catch (_: Throwable) {
+        false
+      }
     }
 
     /** Writes one of the two generated memory files (AGENTS.md / MEMORY.md) atomically. */

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, t
 import {
   FlatList,
   Image,
+  Linking,
   PanResponder,
   Pressable,
   ScrollView,
@@ -1118,7 +1119,13 @@ function MessageBubble({
       ))}
       {texts.map((t, i) => (
         <View key={t.id} style={{ marginTop: i === 0 ? 0 : space.md }}>
-          <Markdown text={t.text} onCopyCode={(code) => void onCopy(code)} />
+          <Markdown
+            text={t.text}
+            onCopyCode={(code) => void onCopy(code)}
+            onOpenLink={(url) => {
+              void Linking.openURL(url);
+            }}
+          />
         </View>
       ))}
 

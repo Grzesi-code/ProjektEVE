@@ -60,6 +60,7 @@ import { ModelPickerSheet } from '@/components/ModelPickerSheet';
 import { useConfirm } from '@/components/ConfirmProvider';
 import { useApp } from '@/state/AppProvider';
 import { exportConversationsToJson } from '@/utils/exportConversations';
+import { checkForUpdate, downloadUpdate, formatUpdateSize, installUpdate, type UpdateCheck } from '@/updater';
 
 const APP_VERSION = Constants.expoConfig?.version ?? '0.1.0';
 const SOURCE_URL = 'https://github.com/Grzesi-code/ProjektEVE';
@@ -119,6 +120,13 @@ export default function SettingsScreen() {
   const [keyError, setKeyError] = useState<string | null>(null);
   const [exportBusy, setExportBusy] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
+
+  // In-app updater (GitHub Releases → download APK → system installer dialog).
+  const [updateCheck, setUpdateCheck] = useState<UpdateCheck | null>(null);
+  const [updateBusy, setUpdateBusy] = useState<'checking' | 'downloading' | null>(null);
+  const [updateProgress, setUpdateProgress] = useState(0);
+  const [updateFileUri, setUpdateFileUri] = useState<string | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
 
   const configuredProviders = useMemo(() => new Set(credentials.map((c) => c.integrationID)), [credentials]);
   const engineRunning = engine.status === 'running';
@@ -180,6 +188,46 @@ export default function SettingsScreen() {
           .catch((err) => showNotice(describeError(err)));
       },
     });
+  };
+
+  const onCheckUpdate = async () => {
+    if (updateBusy) return;
+    setUpdateBusy('checking');
+    setUpdateError(null);
+    try {
+      const check = await checkForUpdate();
+      setUpdateCheck(check);
+      setUpdateFileUri(null);
+      setUpdateProgress(0);
+      if (check.upToDate) showNotice(`Masz najnowszą wersję EVE (v${check.current}).`);
+      else showNotice(`Nowa wersja: v${check.release?.version}. Pobierz i zainstaluj.`);
+    } catch (err) {
+      setUpdateCheck(null);
+      setUpdateError(describeError(err));
+    } finally {
+      setUpdateBusy(null);
+    }
+  };
+
+  const onUpdateDownload = async () => {
+    if (updateBusy || !updateCheck?.release) return;
+    setUpdateBusy('downloading');
+    setUpdateProgress(0);
+    setUpdateError(null);
+    try {
+      const uri = await downloadUpdate(updateCheck.release, setUpdateProgress);
+      setUpdateFileUri(uri);
+      showNotice('Pobrano aktualizację. Dotknij „Zainstaluj" i potwierdź w oknie Androida.');
+    } catch (err) {
+      setUpdateError(describeError(err));
+    } finally {
+      setUpdateBusy(null);
+    }
+  };
+
+  const onUpdateInstall = () => {
+    if (!updateFileUri) return;
+    if (!installUpdate(updateFileUri)) showNotice('Nie udało się otworzyć instalatora Androida.');
   };
 
   const activeWebPreset = webSearchProvider(settings.webSearchProvider);
@@ -526,6 +574,77 @@ export default function SettingsScreen() {
             value="Podgląd"
             onPress={() => router.push('/storage')}
           />
+        </Card>
+
+        {/* AKTUALIZACJE */}
+        <SectionLabel>AKTUALIZACJE</SectionLabel>
+        <Card>
+          <View style={styles.pillRowHead}>
+            <Download size={20} color={colors.text} strokeWidth={1.9} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <AppText variant="body" weight="medium">
+                Aktualizacja z GitHuba
+              </AppText>
+              <AppText variant="mono" color={updateError ? colors.accentText : colors.textMuted} numberOfLines={2} style={{ fontSize: 12, lineHeight: 17, marginTop: 2 }}>
+                {updateBusy === 'checking'
+                  ? 'sprawdzam wydania…'
+                  : updateBusy === 'downloading'
+                    ? `pobieram… ${updateProgress >= 0 ? `${updateProgress}%` : ''}`
+                    : updateError
+                      ? updateError
+                      : updateFileUri
+                        ? 'pobrano — czeka na instalację'
+                        : updateCheck && !updateCheck.upToDate && updateCheck.release
+                          ? `nowa wersja v${updateCheck.release.version}${updateCheck.release.sizeBytes ? ` · ${formatUpdateSize(updateCheck.release.sizeBytes)}` : ''}`
+                          : `obecnie v${APP_VERSION}${updateCheck?.upToDate ? ' · najnowsza' : ''}`}
+              </AppText>
+            </View>
+          </View>
+          {updateCheck && !updateCheck.upToDate && updateCheck.release?.changelog && !updateFileUri && updateBusy !== 'downloading' ? (
+            <AppText variant="callout" color={colors.textMuted} numberOfLines={6} style={{ marginTop: space.sm, lineHeight: 20, fontSize: 13 }}>
+              {updateCheck.release.changelog.replace(/[#*`>]/g, '').replace(/-/g, '–').slice(0, 420)}
+            </AppText>
+          ) : null}
+          {updateBusy === 'downloading' ? (
+            <View
+              style={{
+                marginTop: space.sm,
+                height: 6,
+                borderRadius: 3,
+                backgroundColor: colors.surfaceRaised,
+                borderWidth: 1,
+                borderColor: colors.stroke,
+                overflow: 'hidden',
+              }}
+            >
+              <View style={{ height: '100%', borderRadius: 3, backgroundColor: colors.accent, width: `${updateProgress >= 0 ? updateProgress : 6}%` }} />
+            </View>
+          ) : null}
+          <View style={[styles.pillRow, { marginTop: space.md }]}>
+            <Pill
+              label={updateBusy === 'checking' ? 'Sprawdzam…' : 'Sprawdź aktualizacje'}
+              icon={RefreshCw}
+              size="sm"
+              onPress={() => void onCheckUpdate()}
+              disabled={Boolean(updateBusy)}
+            />
+            {updateCheck && !updateCheck.upToDate && !updateFileUri ? (
+              <Pill
+                label={updateBusy === 'downloading' ? 'Pobieram…' : 'Pobierz'}
+                icon={Download}
+                size="sm"
+                tone="accent"
+                onPress={() => void onUpdateDownload()}
+                disabled={Boolean(updateBusy)}
+              />
+            ) : null}
+            {updateFileUri ? (
+              <Pill label="Zainstaluj" icon={Play} size="sm" tone="accent" onPress={onUpdateInstall} />
+            ) : null}
+          </View>
+          <AppText variant="caption" color={colors.textFaint} style={{ marginTop: space.sm, fontSize: 11, lineHeight: 16 }}>
+            pobieranie tylko z api.github.com · ostateczną instalację potwierdza Android — bez tego żadna aplikacja nie zainstaluje się "po cichu"
+          </AppText>
         </Card>
 
         {/* WYGLĄD I DOSTĘP */}

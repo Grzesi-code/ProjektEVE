@@ -12,3 +12,4 @@ export * from './websearch';
 export * from './nim';
 export * from './engineConfig';
 export * from './cards';
+export * from './updates';

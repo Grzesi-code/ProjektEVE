@@ -21,11 +21,21 @@ describe('parseEveCard', () => {
     expect((card as { lat?: number }).lat).toBeUndefined();
   });
 
-  it('caps stats tiles at six and skips malformed entries', () => {
+  it('keeps every stats tile (no caps) and skips malformed entries', () => {
     const items: Array<Record<string, unknown>> = Array.from({ length: 9 }, (_, i) => ({ label: `L${i}`, value: `V${i}` }));
     items[3] = { label: 'no value' }; // malformed: no value → skipped by the parser
     const card = parseEveCard(JSON.stringify({ type: 'stats', title: 'Kwartał', items }));
-    expect(card?.type === 'stats' && card.items).toHaveLength(6);
+    expect(card?.type === 'stats' && card.items).toHaveLength(8);
+  });
+
+  it('does not truncate long texts or long lists anymore', () => {
+    const long = 'zdanie '.repeat(200); // ~1200 chars
+    const card = parseEveCard(JSON.stringify({ type: 'note', text: long }));
+    expect(card?.type === 'note' && card.text.length).toBeGreaterThan(1000);
+    const steps = parseEveCard(
+      JSON.stringify({ type: 'steps', items: Array.from({ length: 20 }, (_, i) => ({ title: `Krok ${i}` })) }),
+    );
+    expect(steps?.type === 'steps' && steps.items).toHaveLength(20);
   });
 
   it('accepts note as an escape-hatch card', () => {
@@ -48,12 +58,112 @@ describe('parseEveCard', () => {
   });
 });
 
+describe('parseEveCard — new types (v2 catalog)', () => {
+  it('parses steps, timeline, table, checklist, progress, ranking, score and link', () => {
+    expect(parseEveCard('{"type":"steps","items":[{"title":"Rozgrzej piekarnik","description":"180°C"}]}')).toMatchObject({
+      type: 'steps',
+      items: [{ title: 'Rozgrzej piekarnik' }],
+    });
+    expect(parseEveCard('{"type":"timeline","items":[{"time":"8:00","title":"Kawa","icon":"coffee"}]}')).toMatchObject({
+      type: 'timeline',
+      items: [{ time: '8:00', icon: 'coffee' }],
+    });
+    expect(parseEveCard('{"type":"table","headers":["Cecha","A","B"],"rows":[["Waga","1 kg","2 kg"]]}')).toMatchObject({
+      type: 'table',
+      headers: ['Cecha', 'A', 'B'],
+    });
+    expect(parseEveCard('{"type":"checklist","items":[{"text":"Mleko","checked":true}]}')).toMatchObject({
+      type: 'checklist',
+      items: [{ text: 'Mleko', checked: true }],
+    });
+    expect(parseEveCard('{"type":"progress","title":"Oszczędzanie","value":320,"target":500,"unit":"zł","deadline":"marzec"}')).toMatchObject({
+      type: 'progress',
+      value: 320,
+      target: 500,
+    });
+    expect(parseEveCard('{"type":"ranking","items":[{"rank":1,"title":"Hotel X","value":"450 zł/noc"}]}')).toMatchObject({
+      type: 'ranking',
+      items: [{ rank: 1 }],
+    });
+    expect(parseEveCard('{"type":"score","home":"Legia","away":"Częstochowa","homeScore":2,"awayScore":1,"status":"LIVE","minute":67}')).toMatchObject({
+      type: 'score',
+      homeScore: 2,
+      status: 'LIVE',
+    });
+    expect(parseEveCard('{"type":"link","url":"https://example.com/artykul","title":"Artykuł"}')).toMatchObject({
+      type: 'link',
+      url: 'https://example.com/artykul',
+      domain: 'example.com',
+    });
+  });
+
+  it('expands weather with hourly, daily, alerts and extra metrics', () => {
+    const card = parseEveCard(
+      '{"type":"weather","location":"Kraków","temp":3,"wind":"12 km/h","humidity":80,"pressure":1013,"sunrise":"07:40","sunset":"15:50","hourly":[{"time":"23:00","temp":3}],"daily":[{"day":"jutro","min":-1,"max":5}],"alerts":[{"title":"Obraz","severity":"żółte"}],"source":{"name":"IMGW","url":"https://imgw.pl"}}',
+    );
+    expect(card).toMatchObject({
+      type: 'weather',
+      wind: '12 km/h',
+      humidity: 80,
+      hourly: [{ time: '23:00', temp: 3 }],
+      daily: [{ day: 'jutro' }],
+      alerts: [{ title: 'Obraz' }],
+      source: { name: 'IMGW', url: 'https://imgw.pl' },
+    });
+  });
+
+  it('parses stats trend, sparkline and unit', () => {
+    const card = parseEveCard('{"type":"stats","unit":"°C","sparkline":[1,2,3,4,5,6,7],"items":[{"label":"Dziś","value":"6","trend":"▲ 12%","tone":"ok"}]}');
+    expect(card).toMatchObject({ type: 'stats', unit: '°C', sparkline: [1, 2, 3, 4, 5, 6, 7] });
+    expect(card?.type === 'stats' && card.items[0]).toMatchObject({ trend: '▲ 12%', tone: 'ok' });
+  });
+
+  it('strips raw HTML from text fields', () => {
+    const card = parseEveCard('{"type":"note","text":"<script>alert(1)</script>bezpieczny <b>tekst</b>"}');
+    expect(card?.type === 'note' && card.text).toBe('bezpieczny tekst');
+  });
+
+  it('rejects non-https URLs and non-image thumbnails but keeps data:image', () => {
+    expect(parseEveCard('{"type":"link","url":"http://example.com"}')).toBeNull();
+    expect(parseEveCard('{"type":"link","url":"javascript:alert(1)"}')).toBeNull();
+    expect(parseEveCard('{"type":"note","text":"ok","checklist":[{"text":"a","checked":false}]}')).toMatchObject({ type: 'note' });
+    const file = parseEveCard('{"type":"file","name":"x.pdf","thumbnail":"data:image/png;base64,AAA"}');
+    expect(file?.type === 'file' && file.thumbnail).toBe('data:image/png;base64,AAA');
+    const evil = parseEveCard('{"type":"file","name":"x.pdf","thumbnail":"file:///etc/passwd"}');
+    expect(evil?.type === 'file' && evil.thumbnail).toBeUndefined();
+  });
+
+  it('parses actions (open https-only, copy, navigate) and drops the rest', () => {
+    const card = parseEveCard(
+      '{"type":"note","text":"t","actions":[{"type":"open","label":"Otwórz","url":"https://eve.example"},{"type":"open","label":"Złe","url":"http://zle.pl"},{"type":"copy","label":"Kopiuj","text":"42"},{"type":"navigate","label":"Nawiguj","lat":52.2,"lon":21.0},{"type":"hack"}]}',
+    );
+    expect(card?.type === 'note' && card.actions).toEqual([
+      { type: 'open', label: 'Otwórz', url: 'https://eve.example' },
+      { type: 'copy', label: 'Kopiuj', text: '42' },
+      { type: 'navigate', label: 'Nawiguj', lat: 52.2, lon: 21.0 },
+    ]);
+  });
+
+  it('degrades a broken card to its fallback text instead of failing', () => {
+    const card = parseEveCard('{"type":"score","home":"brak","fallback":"Mecz Legia — Częstochowa jeszcze się nie rozpoczął."}');
+    expect(card).toMatchObject({ type: 'note', text: 'Mecz Legia — Częstochowa jeszcze się nie rozpoczął.', badge: 'EVE' });
+    // unknown type with fallback → note; without fallback → null (code-block fallback upstream)
+    expect(parseEveCard('{"type":"kryptowaluty","fallback":"Kurs BCH: 3200 USD"}')).toMatchObject({ type: 'note', text: 'Kurs BCH: 3200 USD' });
+    expect(parseEveCard('{"type":"kryptowaluty"}')).toBeNull();
+  });
+});
+
 describe('cards prompt in AGENTS.md', () => {
   it('teaches the model the card catalog', () => {
     const prompt = renderCardsPrompt();
     expect(prompt).toContain('```eve-card');
     expect(prompt).toContain('"type":"weather"');
-    expect(prompt).toContain('"type":"stats"');
+    for (const type of ['`weather`', '`file`', '`location`', '`stats`', '`note`', '`steps`', '`timeline`', '`table`', '`checklist`', '`progress`', '`link`', '`ranking`', '`score`']) {
+      expect(prompt).toContain(type);
+    }
+    // no content limits anywhere in the instructions anymore
+    expect(prompt).not.toContain('Twarde limity');
+    expect(prompt).not.toMatch(/maks \d/);
     const agents = renderAgentsMd(DEFAULT_MEMORY);
     expect(agents).toContain('## Karty wizualne (eve-card)');
     expect(agents.indexOf('## Karty wizualne')).toBeLessThan(agents.indexOf('## Pamięć'));

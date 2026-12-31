@@ -8,6 +8,35 @@ Wersjonowanie od `0.2.0`: **SemVer 2.0.0 (`X.Y.Z`)** — `MAJOR` zostaje `0` do 
 poprawki błędów. Przykłady: `0.2.0` (nowe funkcje) → `0.2.1` (poprawka) → `0.3.0` (kolejny
 duży update). Szczegóły w `docs/VERSIONING.md`.
 
+## [0.6.7] - 2026-12-31
+
+Karty v2 (13 typów, bez limitów treści) + aktualizacje aplikacji z GitHuba jednym przyciskiem.
+
+### Added
+- **Katalog kart v2** — osiem nowych typów: `steps` (kroki), `timeline` (oś czasu z ikonami),
+  `table` (porównanie), `checklist` (interaktywna lista do odhaczenia), `progress` (pasek
+  postępu z celem i terminem), `link` (karta-link z domeną), `ranking` (lista z oceną/ceną),
+  `score` (wynik meczu z LIVE). Rozbudowane: `weather` (`hourly`, `daily` obok siebie, wiatr,
+  wilgotność, ciśnienie, wschód/zachód słońca, `alerts`), `stats` (`trend` ▲/▼, `sparkline`,
+  `unit`), `note` (checklist, `pinned`, `expiresAt`), `file` (`pages`, `thumbnail`),
+  `location` (`distance`, `openHours`, przycisk NAWIGUJ przy współrzędnych).
+- **Wspólne pola każdej karty**: `source` (nazwa + klikalne https źródło w stopce), `updated`,
+  `confidence` (badge przy niskiej/średniej), `details` (zwijana sekcja), `actions`
+  (otwórz / kopiuj / nawiguj przez intent `geo:`), `fallback` (tekst zamiast uszkodzonej karty).
+- **UX kart**: animacja wejścia + haptic (raz na unikalną kartę), kopiowanie wartości kafelka
+ długim naciśnięciem, dostępność (etykiety ikon, role, stany checkboxów).
+- **Aktualizacje w aplikacji**: Ustawienia → AKTUALIZACJE — przycisk sprawdza najnowszy Release
+  na GitHubie, porównuje z wersją aplikacji, pobiera APK do cache z paskiem postępu i oddaje go
+  instalatorowi Androida (okno „Zainstalować?" to bezpieczeństwo systemu — ciche sideloading nie
+  istnieje). Na nowo: uprawnienie `REQUEST_INSTALL_PACKAGES` i `installApk` w module natywnym
+  (podgląd przez FileProvider expo-file-system, segment `cached_expo_files`).
+- **Zero limitów treści kart** — długie listy i teksty renderują się w całości. Zostaje tylko
+  sanityzacja: usuwanie surowego HTML (razem z zawartością `script`/`style`), https-only linków
+  i range'ów współrzędnych.
+
+### Changed
+- **AGENTS.md**: instrukcja katalogu v2 dla modeli (13 typów, pola wspólne, zasady używania).
+
 ## [0.6.6] - 2026-12-30
 
 Bogate karty w czacie (jak answer-cards w ChatGPT) + nowoczesniejszy markdown + czytelniejszy panel załączników.

@@ -329,7 +329,7 @@ export function Markdown({ text, onCopyCode, onOpenLink }: MarkdownProps) {
               </View>
             );
           case 'card':
-            return <EveCardView key={bi} card={block.card} />;
+            return <EveCardView key={bi} card={block.card} onOpenLink={onOpenLink} onCopyText={onCopyCode} />;
           case 'cardPending':
             return <CardPending key={bi} />;
           case 'table':

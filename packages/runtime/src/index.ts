@@ -43,6 +43,7 @@ type EveRuntimeNativeModule = {
   readMemoryFile(name: MemoryFileName): string | null;
   writeOpenCodeConfig(json: string): boolean;
   writeSearchKeys(json: string): boolean;
+  installApk(path: string): boolean;
   getStorageSnapshot(): NativeStorageSnapshot;
   clearStorageCache(): number;
   clearStorageModels(): number;
@@ -165,6 +166,21 @@ export function writeSearchKeys(keys: Record<string, string>): boolean {
   }
   try {
     return native.writeSearchKeys(JSON.stringify(clean));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Opens the Android system installer for a downloaded update APK (file URI from
+ * `expo-file-system`). The user still confirms the install in the system dialog — silent
+ * sideloading is not allowed on stock Android. Returns false outside Android / on failure.
+ */
+export function installApk(path: string): boolean {
+  const native = getNative();
+  if (!native) return false;
+  try {
+    return native.installApk(path);
   } catch {
     return false;
   }
