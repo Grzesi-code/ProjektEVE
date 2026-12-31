@@ -216,7 +216,7 @@ function Collapsible({ text }: { text: string }) {
         <ChevronDown size={14} color={colors.textMuted} strokeWidth={2.2} style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
       </Pressable>
       {open ? (
-        <AppText variant="callout" color={colors.textMuted} style={{ marginTop: space.sm, lineHeight: 21, fontSize: 14 }}>
+        <AppText variant="callout" color={colors.textMuted} selectable style={{ marginTop: space.sm, lineHeight: 21, fontSize: 14 }}>
           {text}
         </AppText>
       ) : null}
@@ -469,7 +469,7 @@ function WeatherContent({ card, onCopyText }: { card: Extract<EveCard, { type: '
         </View>
       ) : null}
       {card.summary ? (
-        <AppText variant="callout" color={colors.textMuted} style={{ lineHeight: 21, fontSize: 14 }}>
+        <AppText variant="callout" color={colors.textMuted} selectable style={{ lineHeight: 21, fontSize: 14 }}>
           {card.summary}
         </AppText>
       ) : null}
@@ -501,7 +501,7 @@ function FileContent({ card }: { card: Extract<EveCard, { type: 'file' }> }) {
         <Badge text="Plik" />
       </View>
       {card.note ? (
-        <AppText variant="callout" color={colors.textMuted} style={{ lineHeight: 21, fontSize: 14 }}>
+        <AppText variant="callout" color={colors.textMuted} selectable style={{ lineHeight: 21, fontSize: 14 }}>
           {card.note}
         </AppText>
       ) : null}
@@ -523,7 +523,7 @@ function LocationContent({ card, onOpenLink, onCopyText }: { card: Extract<EveCa
         </View>
       ) : null}
       {card.note ? (
-        <AppText variant="callout" color={colors.textMuted} style={{ lineHeight: 21, fontSize: 14 }}>
+        <AppText variant="callout" color={colors.textMuted} selectable style={{ lineHeight: 21, fontSize: 14 }}>
           {card.note}
         </AppText>
       ) : null}
@@ -634,7 +634,7 @@ function NoteContent({ card }: { card: Extract<EveCard, { type: 'note' }> }) {
         title={card.title ?? 'Notatka'}
         badge={card.badge}
       />
-      <AppText variant="callout" style={{ lineHeight: 21, fontSize: 14 }}>
+      <AppText variant="callout" selectable style={{ lineHeight: 21, fontSize: 14 }}>
         {card.text}
       </AppText>
       {card.checklist && card.checklist.length > 0 ? (
@@ -673,7 +673,7 @@ function StepsContent({ card }: { card: Extract<EveCard, { type: 'steps' }> }) {
                 {item.title}
               </AppText>
               {item.description ? (
-                <AppText variant="callout" color={colors.textMuted} style={{ fontSize: 13, lineHeight: 19, marginTop: 2 }}>
+                <AppText variant="callout" color={colors.textMuted} selectable style={{ fontSize: 13, lineHeight: 19, marginTop: 2 }}>
                   {item.description}
                 </AppText>
               ) : null}
@@ -705,7 +705,7 @@ function TimelineContent({ card }: { card: Extract<EveCard, { type: 'timeline' }
                   {item.title}
                 </AppText>
                 {item.note ? (
-                  <AppText variant="callout" color={colors.textMuted} numberOfLines={2} style={{ fontSize: 13, lineHeight: 18, marginTop: 1 }}>
+                  <AppText variant="callout" color={colors.textMuted} numberOfLines={2} selectable style={{ fontSize: 13, lineHeight: 18, marginTop: 1 }}>
                     {item.note}
                   </AppText>
                 ) : null}
@@ -793,7 +793,7 @@ function ProgressContent({ card }: { card: Extract<EveCard, { type: 'progress' }
         </View>
       </View>
       {card.note ? (
-        <AppText variant="callout" color={colors.textMuted} style={{ lineHeight: 21, fontSize: 14 }}>
+        <AppText variant="callout" color={colors.textMuted} selectable style={{ lineHeight: 21, fontSize: 14 }}>
           {card.note}
         </AppText>
       ) : null}
@@ -826,7 +826,7 @@ function LinkContent({ card, onOpenLink }: { card: Extract<EveCard, { type: 'lin
         <ExternalLink size={15} color={colors.textMuted} strokeWidth={2} />
       </View>
       {card.description ? (
-        <AppText variant="callout" color={colors.textMuted} style={{ lineHeight: 21, fontSize: 14 }}>
+        <AppText variant="callout" color={colors.textMuted} selectable style={{ lineHeight: 21, fontSize: 14 }}>
           {card.description}
         </AppText>
       ) : null}
@@ -851,7 +851,7 @@ function RankingContent({ card, onCopyText }: { card: Extract<EveCard, { type: '
                 {item.title}
               </AppText>
               {item.subtitle ? (
-                <AppText variant="callout" color={colors.textMuted} numberOfLines={2} style={{ fontSize: 13, lineHeight: 18, marginTop: 1 }}>
+                <AppText variant="callout" color={colors.textMuted} numberOfLines={2} selectable style={{ fontSize: 13, lineHeight: 18, marginTop: 1 }}>
                   {item.subtitle}
                 </AppText>
               ) : null}
@@ -911,7 +911,7 @@ function ScoreContent({ card }: { card: Extract<EveCard, { type: 'score' }> }) {
         </View>
       </View>
       {card.note ? (
-        <AppText variant="callout" color={colors.textMuted} style={{ lineHeight: 21, fontSize: 14 }}>
+        <AppText variant="callout" color={colors.textMuted} selectable style={{ lineHeight: 21, fontSize: 14 }}>
           {card.note}
         </AppText>
       ) : null}

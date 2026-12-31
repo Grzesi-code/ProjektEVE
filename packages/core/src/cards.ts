@@ -256,6 +256,26 @@ function toText(value: unknown): string | undefined {
   return stripped || undefined;
 }
 
+/**
+ * Like `toText` but PRESERVES line breaks — for body fields (note text, summaries, notes,
+ * details, descriptions) where the model legitimately writes bullet lists across lines.
+ * Runs of spaces/tabs collapse; 3+ newlines become a paragraph break.
+ */
+function toBody(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const stripped = value
+    .replace(/<script[^>]*>[\s\S]*?<\/script\s*>/gi, '')
+    .replace(/<style[^>]*>[\s\S]*?<\/style\s*>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ ?\n ?/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return stripped || undefined;
+}
+
 /** Titles/labels: same sanitizing as `toText` (kept as a separate name for readability). */
 function toLabel(value: unknown): string | undefined {
   return toText(value);
@@ -332,9 +352,9 @@ function parseCommon(obj: Record<string, unknown>): CardCommon {
   if (updated) common.updated = updated;
   const confidence = normalizeConfidence(obj.confidence);
   if (confidence) common.confidence = confidence;
-  const details = toText(obj.details);
+  const details = toBody(obj.details);
   if (details) common.details = details;
-  const fallback = toText(obj.fallback);
+  const fallback = toBody(obj.fallback);
   if (fallback) common.fallback = fallback;
   if (Array.isArray(obj.actions)) {
     const actions: CardAction[] = [];
@@ -363,7 +383,7 @@ function parseCommon(obj: Record<string, unknown>): CardCommon {
 }
 
 function failWithFallback(obj: Record<string, unknown>): EveNoteCard | null {
-  const fallback = toText(obj.fallback);
+  const fallback = toBody(obj.fallback);
   if (!fallback) return null;
   return { type: 'note', text: fallback, badge: 'EVE' };
 }
@@ -445,7 +465,7 @@ export function parseEveCard(raw: string): EveCard | null {
         alerts: alerts && alerts.length > 0 ? alerts : undefined,
         hourly: hourly && hourly.length > 0 ? hourly : undefined,
         daily: daily && daily.length > 0 ? daily : undefined,
-        summary: toText(obj.summary ?? obj.note ?? obj.comment),
+        summary: toBody(obj.summary ?? obj.note ?? obj.comment),
         updated: common.updated ?? toLabel(obj.time),
       };
     }
@@ -463,7 +483,7 @@ export function parseEveCard(raw: string): EveCard | null {
         mime: toLabel(obj.mime ?? obj.mimeType),
         pages: toNumber(obj.pages ?? obj.pageCount),
         thumbnail: toImageURL(obj.thumbnail ?? obj.thumbnailUrl ?? obj.preview),
-        note: toText(obj.note ?? obj.description),
+        note: toBody(obj.note ?? obj.description),
       };
     }
 
@@ -480,7 +500,7 @@ export function parseEveCard(raw: string): EveCard | null {
         lon: lon !== undefined && lon >= -180 && lon <= 180 ? lon : undefined,
         distance: toLabel(obj.distance),
         openHours: toLabel(obj.openHours ?? obj.hours ?? obj.openingHours),
-        note: toText(obj.note ?? obj.description ?? obj.address),
+        note: toBody(obj.note ?? obj.description ?? obj.address),
       };
     }
 
@@ -522,7 +542,7 @@ export function parseEveCard(raw: string): EveCard | null {
 
     case 'note':
     case 'card': {
-      const text = toText(obj.text) ?? toText(obj.body) ?? toText(obj.content);
+      const text = toBody(obj.text) ?? toBody(obj.body) ?? toBody(obj.content);
       if (!text) return failWithFallback(obj);
       const checklist = Array.isArray(obj.checklist)
         ? obj.checklist.flatMap((c) => {
@@ -554,7 +574,7 @@ export function parseEveCard(raw: string): EveCard | null {
         const e = entry as Record<string, unknown>;
         const title = toLabel(e.title ?? e.name ?? e.label) ?? toText(e.text);
         if (!title) continue;
-        items.push({ title, description: toText(e.description ?? e.detail ?? e.text) });
+        items.push({ title, description: toBody(e.description ?? e.detail ?? e.text) });
       }
       if (items.length === 0) return failWithFallback(obj);
       return { ...common, type: 'steps', title: toLabel(obj.title) ?? toLabel(obj.heading), items };
@@ -570,7 +590,7 @@ export function parseEveCard(raw: string): EveCard | null {
         const time = toLabel(e.time ?? e.hour ?? e.at);
         const title = toLabel(e.title ?? e.name ?? e.label);
         if (!time || !title) continue;
-        items.push({ time, title, icon: toText(e.icon)?.toLowerCase(), note: toText(e.note ?? e.description) });
+        items.push({ time, title, icon: toText(e.icon)?.toLowerCase(), note: toBody(e.note ?? e.description) });
       }
       if (items.length === 0) return failWithFallback(obj);
       return { ...common, type: 'timeline', title: toLabel(obj.title) ?? toLabel(obj.heading), items };
@@ -618,7 +638,7 @@ export function parseEveCard(raw: string): EveCard | null {
         target,
         unit: toLabel(obj.unit),
         deadline: toLabel(obj.deadline ?? obj.due ?? obj.until),
-        note: toText(obj.note ?? obj.description),
+        note: toBody(obj.note ?? obj.description),
       };
     }
 
@@ -637,7 +657,7 @@ export function parseEveCard(raw: string): EveCard | null {
         title: toLabel(obj.title) ?? toLabel(obj.name) ?? domain,
         url,
         domain,
-        description: toText(obj.description ?? obj.note ?? obj.summary),
+        description: toBody(obj.description ?? obj.note ?? obj.summary),
       };
     }
 
@@ -677,7 +697,7 @@ export function parseEveCard(raw: string): EveCard | null {
         awayScore: Math.round(awayScore),
         status: toLabel(obj.status ?? obj.state),
         minute: toNumber(obj.minute ?? obj.time),
-        note: toText(obj.note ?? obj.summary),
+        note: toBody(obj.note ?? obj.summary),
       };
     }
 

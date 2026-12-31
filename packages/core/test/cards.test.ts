@@ -123,6 +123,20 @@ describe('parseEveCard — new types (v2 catalog)', () => {
     expect(card?.type === 'note' && card.text).toBe('bezpieczny tekst');
   });
 
+  it('preserves line breaks in body fields (bullet lists stay on separate lines)', () => {
+    const card = parseEveCard('{"type":"note","text":"Pakowanie:\\n• dokumenty\\n• ładowarka"}');
+    expect(card?.type === 'note' && card.text).toBe('Pakowanie:\n• dokumenty\n• ładowarka');
+    const weather = parseEveCard('{"type":"weather","location":"X","temp":1,"summary":"linia 1\\nlinia 2\\n\\nakapit"}');
+    expect(weather?.type === 'weather' && weather.summary).toBe('linia 1\nlinia 2\n\nakapit');
+    const steps = parseEveCard('{"type":"steps","items":[{"title":"Krok","description":"a\\nb"}]}');
+    expect(steps?.type === 'steps' && steps.items[0]?.description).toBe('a\nb');
+  });
+
+  it('collapses spaces but keeps labels single-line', () => {
+    const card = parseEveCard('{"type":"weather","location":"  Warszawa,   Polska ","temp":1,"condition":"słonecznie   dziś"}');
+    expect(card).toMatchObject({ location: 'Warszawa, Polska', condition: 'słonecznie dziś' });
+  });
+
   it('rejects non-https URLs and non-image thumbnails but keeps data:image', () => {
     expect(parseEveCard('{"type":"link","url":"http://example.com"}')).toBeNull();
     expect(parseEveCard('{"type":"link","url":"javascript:alert(1)"}')).toBeNull();
