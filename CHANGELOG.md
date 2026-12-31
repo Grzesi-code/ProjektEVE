@@ -14,6 +14,10 @@ duży update). Szczegóły w `docs/VERSIONING.md`.
 - **Repozytorium publiczne** — README, `CONTRIBUTING.md` i `SECURITY.md` opisują zasady
   bezpiecznej publikacji (dwa razy sprawdzaj, co trafia do repo), a `.gitignore` obejmuje
   dodatkowe pliki lokalne i materiał do podpisu. Poprawiono linki i wymagania budowania w README.
+- **`.gitignore`**: wyjątek `!.env.example`, konfiguracje push/Firebase (`google-services.json`,
+  `GoogleService-Info.plist`), cache’e i pliki tymczasowe (`.turbo/`, `.eslintcache`, `.cache/`,
+  `tmp/`, `*.orig`, `*.rej`, `.expo-shared/`) oraz zasada, że asystent AI nie edytuje tego pliku
+  bez wyraźnej zgody użytkownika.
 
 ## [0.6.7] - 2026-12-31
 

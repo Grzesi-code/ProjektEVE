@@ -35,6 +35,16 @@ Usunięcie pliku w kolejnym commicie **nie wystarcza** — zostaje w historii. K
 2. Wyczyść historię (`git filter-repo` lub BFG Repo-Cleaner) i wypchnij z `--force`.
 3. Poinformuj w zgłoszeniu bezpieczeństwa ([`SECURITY.md`](SECURITY.md)).
 
+## Zasady dla asystentów AI
+
+Jeśli jesteś AI edytującą to repozytorium:
+
+- **Nie edytuj `.gitignore` bez wyraźnej zgody użytkownika.** Każda zmiana tego pliku wymaga
+  świadomej decyzji człowieka — od niego zależy, co wycieknie do publicznego repo.
+- Nie dodawaj plików z `git add -f` ani nie omijaj `.gitignore` bez wyraźnej zgody użytkownika.
+- Nie commituj i nie pushuj sekretów, keystore’ów, `docs/`, `dist/` ani danych osobowych.
+- Przed commitem pokaż użytkownikowi `git status` i `git diff --cached` do akceptacji.
+
 ## Zakres projektu
 
 Zasady EVE: wszystko działa lokalnie na telefonie, zero serwerów EVE, zero kont, zero telemetrii.
