@@ -1,5 +1,5 @@
 name: Pomysł na funkcję
-description: Czego brakuje Ci w EVE, a pasuje do zasad projektu (lokalnie, bez kont, bez telemetrii)
+description: Propozycja funkcji zgodnej z zasadami projektu (lokalnie, bez kont, bez telemetrii)
 title: "[feature]: "
 labels: [enhancement]
 body:
@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Zasady EVE: wszystko lokalnie na telefonie, zero serwerów EVE, zero kont i telemetrii.
-        Funkcji wymagających hostingu albo konta nie przyjmemy.
+        Funkcje wymagające hostingu lub konta nie będą przyjmowane.
   - type: textarea
     id: problem
     attributes:
@@ -18,7 +18,7 @@ body:
   - type: textarea
     id: solution
     attributes:
-      label: Jak sobie wyobrażasz realizację?
+      label: Proponowana realizacja
       placeholder: Przycisk w…, karta w…, zapis lokalnie w…
     validations:
       required: true
@@ -41,5 +41,5 @@ body:
       options:
         - label: Funkcja nie wymaga serwera EVE, konta ani płatności
           required: true
-        - label: Nie łamie zasady „OpenCode to backend, a EVE to klient czatu”
+        - label: Jest zgodna z zasadą „OpenCode to backend, a EVE to klient czatu”
           required: true

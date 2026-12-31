@@ -22,15 +22,15 @@ EVE  →  OpenCode na telefonie  →  model (Twój klucz)  →  odpowiedź
 
 ## Co potrafi
 
-| | |
+| Funkcja | Opis |
 |---|---|
-| 💬 **Czat** | streaming, markdown, „myślenie”, karty narzędzi, ponawianie, zmiana modelu |
-| 🔎 **Tryby** | Sieć (websearch/webfetch), Myślenie, Deep Research — osobno dla każdej rozmowy |
-| 📎 **Załączniki** | zdjęcia i pliki do 600 MB (maks. 30 na wiadomość; powyżej 50 MB pytamy przed wysłaniem), lokalizacja GPS albo miejsce z mapy |
-| 🗺️ **Mapa** | piny zapisane lokalnie, OpenStreetMap, bez klucza API |
-| 🧠 **Pamięć** | profil, fakty, streszczenia rozmów — w prywatnym katalogu aplikacji |
-| 🔑 **BYOK** | OpenAI, Anthropic, Google, OpenRouter, OpenCode Zen, NVIDIA NIM |
-| 📦 **Dane** | ile zajmuje, eksport rozmów do JSON, czyszczenie kategorii |
+| **Czat** | streaming, markdown, „myślenie”, karty narzędzi, ponawianie, zmiana modelu |
+| **Tryby** | Sieć (websearch/webfetch), Myślenie, Deep Research — osobno dla każdej rozmowy |
+| **Załączniki** | zdjęcia i pliki do 600 MB (maks. 30 na wiadomość; powyżej 50 MB wymagane potwierdzenie), lokalizacja GPS lub miejsce z mapy |
+| **Mapa** | piny zapisane lokalnie, OpenStreetMap, bez klucza API |
+| **Pamięć** | profil, fakty, streszczenia rozmów — w prywatnym katalogu aplikacji |
+| **BYOK** | OpenAI, Anthropic, Google, OpenRouter, OpenCode Zen, NVIDIA NIM |
+| **Dane** | zajętość pamięci, eksport rozmów do JSON, czyszczenie kategorii |
 
 **Nie jest to IDE** — bez terminala, gita i repozytoriów. To codzienny asystent.
 
@@ -92,20 +92,21 @@ Każde wydanie na [Releases](https://github.com/Grzesi-code/ProjektEVE/releases)
 
 ## Repozytorium publiczne
 
-To repozytorium jest **publiczne** — każdy może je sklonować, przejrzeć historię commitów i pobrać
-wydania. Dlatego **dwa razy sprawdzaj, co wrzucasz**: przed każdym `git add`, commitem i push’em
-przejrzyj `git status` oraz `git diff --cached`.
+Repozytorium jest **publiczne** — każdy może je sklonować, przejrzeć historię commitów i pobrać
+wydania. Przed każdym `git add`, commitem i push’em należy **dwukrotnie zweryfikować** zawartość
+zmian (`git status`, `git diff --cached`).
 
-Nigdy nie commituj: kluczy API (OpenAI, Anthropic, Google, OpenRouter, NVIDIA NIM, Exa itd.),
+Nie wolno commitować: kluczy API (OpenAI, Anthropic, Google, OpenRouter, NVIDIA NIM, Exa itd.),
 plików `.env`, keystore’ów i haseł (`keystore/`, `keystore.properties`, `*.jks`, `*.keystore`),
 logów, zrzutów rozmów, danych osobowych ani lokalnych ścieżek (`C:\Users\...`), artefaktów
 budowania (`node_modules/`, `dist/`, `build/`, `*.apk`, `apps/mobile/android/`). Lokalne
-dokumenty robocze (`docs/`), wydania (`dist/`) i materiał do podpisu (`keystore/`) są w
-`.gitignore` i nie trafiają do repo.
+dokumenty robocze (`docs/`), wydania (`dist/`) i materiał do podpisu (`keystore/`) są ignorowane
+przez `.gitignore` i nie trafiają do repozytorium.
 
-Pamiętaj: usunięcie pliku w kolejnym commicie **nie usuwa go z historii** — wtedy trzeba
-unieważnić klucz i wyczyścić historię (`git filter-repo` / BFG). Zasady współpracy i checklistę
-przed PR-em znajdziesz w [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Usunięcie pliku w kolejnym commicie **nie usuwa go z historii** — w razie wycieku należy
+unieważnić klucz i wyczyścić historię (`git filter-repo` lub BFG). Zasady współpracy i listę
+kontrolną przed PR-em zawiera [`CONTRIBUTING.md`](CONTRIBUTING.md), a wymagania dla asystentów AI
+— [`AGENTS.md`](AGENTS.md).
 
 ## Licencja i zastrzeżenia
 

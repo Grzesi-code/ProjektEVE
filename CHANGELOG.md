@@ -12,12 +12,18 @@ duży update). Szczegóły w `docs/VERSIONING.md`.
 
 ### Changed
 - **Repozytorium publiczne** — README, `CONTRIBUTING.md` i `SECURITY.md` opisują zasady
-  bezpiecznej publikacji (dwa razy sprawdzaj, co trafia do repo), a `.gitignore` obejmuje
-  dodatkowe pliki lokalne i materiał do podpisu. Poprawiono linki i wymagania budowania w README.
+  bezpiecznej publikacji (wymóg dwukrotnej weryfikacji zmian przed commitem), a `.gitignore`
+  obejmuje dodatkowe pliki lokalne i materiał do podpisu. Poprawiono linki i wymagania budowania
+  w README.
 - **`.gitignore`**: wyjątek `!.env.example`, konfiguracje push/Firebase (`google-services.json`,
   `GoogleService-Info.plist`), cache’e i pliki tymczasowe (`.turbo/`, `.eslintcache`, `.cache/`,
   `tmp/`, `*.orig`, `*.rej`, `.expo-shared/`) oraz zasada, że asystent AI nie edytuje tego pliku
   bez wyraźnej zgody użytkownika.
+- **Dokumentacja i szablony**: usunięto emoji z tabeli funkcji w README oraz potoczny ton
+  z README, SECURITY, CONTRIBUTING, szablonów zgłoszeń i NOTICES-OSM.
+- **Zasady dla asystentów AI**: dodano `AGENTS.md`, `CLAUDE.md` i
+  `.github/copilot-instructions.md` — profesjonalny ton, brak emoji i zwrotów typowych dla AI,
+  brak podpisów AI, zakaz edycji `.gitignore` i zmiany historii gita bez zgody użytkownika.
 
 ## [0.6.7] - 2026-12-31
 

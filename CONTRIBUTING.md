@@ -1,61 +1,63 @@
 # Współpraca przy EVE
 
-Dzięki, że chcesz pomóc! EVE jest **publiczne** (MIT), a każdy commit, tag i wydanie zostaje w
-repozytorium na zawsze. Dlatego obowiązuje jedna nadrzędna zasada:
+EVE jest projektem **publicznym** na licencji MIT. Każdy commit, tag i wydanie pozostaje w
+repozytorium na stałe, dlatego przed każdą publikacją zmian należy **dwukrotnie zweryfikować**
+ich zawartość.
 
-> **Dwa razy sprawdzaj, co wrzucasz do repo.**
-
-## Zanim cokolwiek trafi do repo
+## Zanim zmiana trafi do repozytorium
 
 Przed każdym `git add`, commitem i push’em:
 
-1. `git status` — czy nie ma plików, których tam nie miało być?
-2. `git diff --cached` — przeczytaj **cały** diff, który zaraz trafi do historii.
-3. Sprawdź, czy nie dodałeś/łaś:
+1. Uruchomić `git status` i upewnić się, że w zestawie zmian nie ma nieoczekiwanych plików.
+2. Przejrzeć cały wynik `git diff --cached` (wszystko, co trafi do historii).
+3. Sprawdzić, czy zmiana nie zawiera:
    - kluczy API i tokenów (OpenAI, Anthropic, Google, OpenRouter, NVIDIA NIM `nvapi-...`, Exa, GitHub itd.),
    - plików `.env` / `.env.*`, `secrets.json`, `keystore.properties`, `*.keystore`, `*.jks`,
      `*.p12`, `*.p8`, `*.key`, `*.pem`,
-   - haseł (także w testach i komentarzach — używaj oczywistych wartości zastępczych),
-   - zrzutów rozmów, logów, screenów z prawdziwymi danymi, nazw urządzeń, numerów telefonu,
-     adresów e-mail (poza publicznym kontaktem w `SECURITY.md`) i danych osobowych,
+   - haseł, również w testach i komentarzach (należy używać jednoznacznych wartości testowych),
+   - zrzutów rozmów, logów, zrzutów ekranu z rzeczywistymi danymi, nazw urządzeń, numerów
+     telefonu, adresów e-mail (poza publicznym kontaktem w `SECURITY.md`) i danych osobowych,
    - lokalnych ścieżek (`C:\Users\...`, `/home/...`, nazw komputerów),
    - artefaktów budowania: `node_modules/`, `dist/`, `build/`, `*.apk`, `*.aab`, `.gradle/`,
      `apps/mobile/android/`, `docs/`.
-4. Nie używaj `git add -f` ani `git add .` bez sprawdzenia `.gitignore`. Katalogi `docs/`,
-   `dist/`, `keystore/`, `node_modules/` i `apps/mobile/android/` mają zostać lokalne.
-5. Jeśli masz zainstalowane narzędzia, uruchom skan sekretów:
-   `gitleaks git .` oraz `gitleaks dir .` (katalog roboczy zgłosi lokalne pliki z hasłami, których
-   **nie wolno** commitować — to normalne, dopóki są w `.gitignore`).
+4. Nie używać `git add -f` ani `git add .` bez uprzedniego sprawdzenia `.gitignore`. Katalogi
+   `docs/`, `dist/`, `keystore/`, `node_modules/` i `apps/mobile/android/` pozostają lokalne.
+5. Jeśli dostępne są narzędzia skanujące, uruchomić `gitleaks git .` oraz `gitleaks dir .`.
+   Skan katalogu roboczego zgłasza lokalne pliki z hasłami, których nie wolno commitować; jest
+   to oczekiwane, o ile pliki te pozostają w `.gitignore`.
 
-### Co zrobić, gdy sekret już trafił do commita
+### Sekret w historii gita
 
-Usunięcie pliku w kolejnym commicie **nie wystarcza** — zostaje w historii. Kolejność:
+Usunięcie pliku w kolejnym commicie nie usuwa go z historii. Kolejność działań:
 
-1. **Unieważnij / obróć klucz** u dostawcy (to jest najważniejsze).
-2. Wyczyść historię (`git filter-repo` lub BFG Repo-Cleaner) i wypchnij z `--force`.
-3. Poinformuj w zgłoszeniu bezpieczeństwa ([`SECURITY.md`](SECURITY.md)).
+1. Unieważnić lub obrócić klucz u dostawcy.
+2. Wyczyścić historię (`git filter-repo` lub BFG Repo-Cleaner) i wypchnąć zmiany z `--force`.
+3. Zgłosić incydent zgodnie z [`SECURITY.md`](SECURITY.md).
 
 ## Zasady dla asystentów AI
 
-Jeśli jesteś AI edytującą to repozytorium:
+Asystenci AI pracujący w repozytorium mają obowiązek przestrzegać zasad z [`AGENTS.md`](AGENTS.md).
+Najważniejsze wymagania:
 
-- **Nie edytuj `.gitignore` bez wyraźnej zgody użytkownika.** Każda zmiana tego pliku wymaga
-  świadomej decyzji człowieka — od niego zależy, co wycieknie do publicznego repo.
-- Nie dodawaj plików z `git add -f` ani nie omijaj `.gitignore` bez wyraźnej zgody użytkownika.
-- Nie commituj i nie pushuj sekretów, keystore’ów, `docs/`, `dist/` ani danych osobowych.
-- Przed commitem pokaż użytkownikowi `git status` i `git diff --cached` do akceptacji.
+- **Nie edytować `.gitignore` bez wyraźnej zgody użytkownika.** Każda zmiana tego pliku wymaga
+  świadomej decyzji człowieka — od niego zależy, co trafi do publicznego repozytorium.
+- Nie używać `git add -f` ani w inny sposób nie omijać `.gitignore` bez wyraźnej zgody użytkownika.
+- Nie commitować i nie pushować sekretów, keystore’ów, `docs/`, `dist/` ani danych osobowych.
+- Przed commitem przedstawić użytkownikowi `git status` i `git diff --cached` do akceptacji.
+- Nie zmieniać historii gita bez wyraźnej zgody użytkownika.
+- Dokumentacja i komunikacja: ton rzeczowy i formalny, bez emoji, wykrzykników, żartów,
+  kolokwializmów i zwrotów typowych dla AI; bez podpisów AI w kodzie, dokumentacji i commitach.
 
 ## Zakres projektu
 
-Zasady EVE: wszystko działa lokalnie na telefonie, zero serwerów EVE, zero kont, zero telemetrii.
-OpenCode jest lokalnym backendem, a EVE klientem czatu.
+EVE działa lokalnie na telefonie: zero serwerów EVE, zero kont, zero telemetrii. OpenCode jest
+lokalnym backendem, a EVE klientem czatu.
 
-- **Pluginy i EVE Fit są na razie w fazie planowania** — nie ma ich jeszcze w kodzie ani w API.
-  Nie dodawaj dokumentacji ani przykładów opisujących je jako działającą funkcję, dopóki nie
-  zostaną zaimplementowane.
-- Nie dodawaj zależności wymagających hostingu, konta użytkownika ani telemetrii.
+- **Pluginy i EVE Fit są w fazie planowania** — nie ma ich w kodzie ani w API. Nie należy
+  dodawać dokumentacji ani przykładów opisujących je jako działającą funkcję.
+- Nie należy dodawać zależności wymagających hostingu, konta użytkownika ani telemetrii.
 - `packages/core` nie może importować `@opencode/client` ani zależeć od MCP
-  (`pnpm check:mcp` to sprawdza).
+  (`pnpm check:mcp` weryfikuje tę zasadę).
 
 ## Środowisko
 
@@ -63,7 +65,7 @@ OpenCode jest lokalnym backendem, a EVE klientem czatu.
   (`pnpm@12.31.0`), JDK 17, Android SDK (platforma 36).
 - Zależności: `pnpm install`.
 
-Przed PR-em uruchom:
+Przed PR-em należy uruchomić:
 
 ```bash
 pnpm test
@@ -80,28 +82,29 @@ cd android
 ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
 ```
 
-Podpis release wymaga lokalnego `keystore.properties` i keystore’a — szczegóły tylko dla
-maintainera (lokalne `docs/RELEASE-SIGNING.md`). Bez nich build wyjdzie podpisany kluczem debug
-i nie nadaje się na wydanie. Nie commituj keystore’a ani `keystore.properties`.
+Podpis wydania wymaga lokalnego `keystore.properties` i keystore’a (szczegóły dla maintainera:
+lokalny `docs/RELEASE-SIGNING.md`). Bez nich build zostanie podpisany kluczem debug i nie nadaje
+się na wydanie. Keystore’a ani `keystore.properties` nie wolno commitować.
 
 ## Pull requesty
 
-- Jeden PR = jedna logiczna zmiana; opis: co i dlaczego.
-- Uzupełnij checklistę w szablonie PR.
-- Zmiany widoczne dla użytkownika dopisz do `CHANGELOG.md` (sekcja `Unreleased`).
-- Aktualizuj `README.md`, jeśli zmieniasz instalację, budowanie lub zachowanie aplikacji.
-- Testy jednostkowe: `packages/*/test`. Testy integracyjne adaptera wymagają lokalnego silnika
-  (`EVE_IT_URL`, `EVE_IT_PASSWORD`) i są domyślnie pomijane.
+- Jeden PR = jedna logiczna zmiana; opis powinien wyjaśniać, co i dlaczego zmienia.
+- Należy uzupełnić listę kontrolną w szablonie PR.
+- Zmiany widoczne dla użytkownika należy dopisać do `CHANGELOG.md` (sekcja `Unreleased`).
+- Zmiany w instalacji, budowaniu lub zachowaniu aplikacji należy odzwierciedlić w `README.md`.
+- Testy jednostkowe znajdują się w `packages/*/test`. Testy integracyjne adaptera wymagają
+  lokalnego silnika (`EVE_IT_URL`, `EVE_IT_PASSWORD`) i są domyślnie pomijane.
 
 ## Wydania (dla maintainera)
 
-1. Podbij wersję w `package.json`, `apps/mobile/package.json`, `apps/mobile/app.json`
-   (i `versionCode`), dopisz wpis w `CHANGELOG.md`.
-2. Tag `vX.Y.Z` (SemVer, bez sufiksów) i push tagu.
-3. GitHub Release z tagiem `vX.Y.Z`, w treści krótki changelog, a jako assety:
-   `EVE-<wersja>-arm64.apk` (podpisany kluczem release) oraz `EVE-<wersja>-brand.zip`.
-4. Aktualizacje w aplikacji czytają najnowszy Release z GitHuba — nie nadpisuj wydanej wersji.
+1. Podbić wersję w `package.json`, `apps/mobile/package.json`, `apps/mobile/app.json`
+   (oraz `versionCode`) i dopisać wpis w `CHANGELOG.md`.
+2. Utworzyć tag `vX.Y.Z` (SemVer, bez sufiksów) i wypchnąć go.
+3. Utworzyć GitHub Release z tagiem `vX.Y.Z`, krótkim changelogiem i assetami:
+   `EVE-<wersja>-arm64.apk` (podpisany kluczem wydania) oraz `EVE-<wersja>-brand.zip`.
+4. Aktualizacje w aplikacji czytają najnowszy Release z GitHuba — nie należy nadpisywać wydanej
+   wersji.
 
 ## Licencja
 
-Wnosząc wkład, zgadzasz się na udostępnienie go na licencji MIT (patrz [`LICENSE`](LICENSE)).
+Wnosząc wkład, autor zgadza się na udostępnienie go na licencji MIT (patrz [`LICENSE`](LICENSE)).

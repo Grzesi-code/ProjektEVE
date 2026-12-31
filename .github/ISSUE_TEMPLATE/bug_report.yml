@@ -1,13 +1,13 @@
 name: Zgłoszenie błędu
-description: Coś się wykrzacza, zacina albo nie zgadza się z dokumentacją
+description: Nieprawidłowe działanie aplikacji lub niezgodność z dokumentacją
 title: "[błąd]: "
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Dziękujemy! EVE działa na telefonie, więc doprecyzowanie sprzętu bardzo pomaga.
-        **Nie dołączaj kluczy API, zrzutów rozmów ani swoich danych** — czyść logi.
+        EVE działa na telefonie, dlatego dokładny opis sprzętu ułatwia diagnozę.
+        **Nie dołączaj kluczy API, zrzutów rozmów ani danych osobowych** — usuń je z logów.
   - type: textarea
     id: what-happened
     attributes:

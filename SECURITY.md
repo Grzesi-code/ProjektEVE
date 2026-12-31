@@ -2,30 +2,30 @@
 
 ## Zgłoszenie luki
 
-Napisz na [grzesi.code@gmail.com](mailto:grzesi.code@gmail.com) albo otwórz prywatne zgłoszenie
+Zgłoszenia: e-mail [grzesi.code@gmail.com](mailto:grzesi.code@gmail.com) lub prywatne zgłoszenie
 security na GitHubie (Settings → Security → Advisories). Prosimy o:
 
 - opis problemu i wersję aplikacji (`Ustawienia → O aplikacji`),
 - kroki odtworzenia lub dowód pojęcia,
-- czy luka dotyczy danych użytkownika, kluczy API, silnika, czy budowania APK.
+- informację, czy luka dotyczy danych użytkownika, kluczy API, silnika, czy budowania APK.
 
-Odpowiadam zwykle w ciągu kilku dni. Poprawki trafiają do wersji `PATCH` (np. `0.6.3`) wraz z
+Odpowiedź zwykle w ciągu kilku dni. Poprawki trafiają do wersji `PATCH` (np. `0.6.3`) wraz z
 wpisem w CHANGELOG-u.
 
 ## Zakres
 
-**Zgłaszaj śmiało:**
+**Należy zgłaszać:**
 
-- wyciek kluczy API, rozmów albo pamięci użytkownika,
+- wyciek kluczy API, rozmów lub pamięci użytkownika,
 - możliwość odczytu danych aplikacji przez inną aplikację,
 - ukryte sieciowe połączenia poza dostawcą modelu / wyszukiwarką / kafelkami mapy,
 - uszkodzenia budowania APK (podpis, uprawnienia, `exported` komponentów).
 
-**Nie zgłaszaj jako luki:**
+**Poza zakresem zgłoszeń:**
 
-- faktu, że EVE łączy się z providerem modelu — to cała jej funkcja,
-- brak certyfikacji F-Droid / Play (apki z GitHuba wymagają zgody na instalację z nieznanych źródeł),
-- limitów darmowych modeli OpenCode Zen (to limit po stronie dostawcy).
+- fakt, że EVE łączy się z providerem modelu — to podstawowa funkcja aplikacji,
+- brak certyfikacji F-Droid / Play (aplikacje z GitHuba wymagają zgody na instalację z nieznanych źródeł),
+- limity darmowych modeli OpenCode Zen (limit po stronie dostawcy).
 
 ## Model zabezpieczeń
 
@@ -36,11 +36,12 @@ wpisem w CHANGELOG-u.
 
 ## Repozytorium publiczne
 
-Repozytorium jest publiczne, więc **dwa razy sprawdzaj, co trafia do commitów** — historia zostaje
-z nami na zawsze. Nie wklejaj do zgłoszeń, PR-ów ani commitów kluczy API, haseł, zrzutów rozmów,
-logów, danych osobowych ani lokalnych ścieżek. Jeśli sekret jednak trafi do historii: najpierw go
-unieważnij, potem wyczyść historię (`git filter-repo` / BFG). Szczegóły w
-[`CONTRIBUTING.md`](CONTRIBUTING.md).
+Repozytorium jest publiczne, a historia commitów pozostaje dostępna. Przed każdym commitem należy
+**dwukrotnie zweryfikować**, co trafia do repozytorium. Do zgłoszeń, PR-ów i commitów nie wolno
+wklejać kluczy API, haseł, zrzutów rozmów, logów, danych osobowych ani lokalnych ścieżek. Jeśli
+sekret trafi do historii, należy najpierw go unieważnić, a następnie wyczyścić historię
+(`git filter-repo` lub BFG). Szczegóły w [`CONTRIBUTING.md`](CONTRIBUTING.md), a wymagania dla
+asystentów AI w [`AGENTS.md`](AGENTS.md).
 
 ## Podpis release
 
@@ -60,7 +61,8 @@ apksigner verify --print-certs EVE-0.6.3-arm64.apk
 
 Keystore i hasła nie trafiły do repozytorium (`.gitignore`: `*.keystore`, `keystore/`,
 `keystore.properties`). Instalacja nad wersją `0.6.x` podpisaną kluczem debug nie przejdzie —
- najpierw zrób eksport rozmów i odinstaluj starą aplikację.
+najpierw należy wyeksportować rozmowy i odinstalować starą aplikację.
 
-Zanim trafię do F-Droid i do stabilnych wersji `1.x`, może potrzebny będzie osobny keystore
- pod reproducibility (F-Droid wymaga odtwarzalnych buildów) — wtedy opublikuję nowy odcisk tutaj.
+Przed publikacją w F-Droid i stabilnymi wersjami `1.x` może być potrzebny osobny keystore
+na potrzeby reprodukowalnych buildów (F-Droid wymaga odtwarzalnych buildów) — wtedy nowy odcisk
+zostanie opublikowany w tym miejscu.

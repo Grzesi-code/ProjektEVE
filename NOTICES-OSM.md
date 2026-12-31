@@ -9,9 +9,9 @@ kafelków ani serwera map — to celowe: brak klucza API i brak pośrednika.
   na [licencji ODbL 1.0](https://www.openstreetmap.org/copyright).
 - EVE pobiera **tylko kafelki** (`https://tile.openstreetmap.org/{z}/{x}/{y}.png`), i to wyłącznie
   gdy ekran mapy jest otwarty. EVE nie mapuje mapy w tle i nie odświeża jej bezczynnie.
-- [Policyka użycia kafelków](https://operations.osmfoundation.org/policies/tiles/) wymaga
+- [Polityka użycia kafelków](https://operations.osmfoundation.org/policies/tiles/) wymaga
   widocznego atrybutu „© OpenStreetMap” — EVE wyświetla go w narożniku mapy.
-- Współrzędne pinów zapisujesz lokalnie; nie są wysyłane do OSM.
+- Współrzędne pinów są zapisywane lokalnie i nie są wysyłane do OSM.
 
 ## Leaflet
 
@@ -21,11 +21,11 @@ kafelków ani serwera map — to celowe: brak klucza API i brak pośrednika.
 
 ## Styl
 
-Kafelki są odsyłane do monochromu (CSS `grayscale + invert`), żeby pasowały do stylu Nothing OS.
+Kafelki są wyświetlane w monochromie (CSS `grayscale + invert`), aby pasowały do stylu Nothing OS.
 Piny rysuje EVE (własne `divIcon`), czerwony kolor to akcent interfejsu EVE.
 
 ## Alternatywy
 
-Jeśli wolisz nie łączyć się z `openstreetmap.org`, można podmienić `OSM_TILES` w
+W celu uniknięcia połączeń z `openstreetmap.org` można zastąpić `OSM_TILES` w
 `packages/core/src/mapHtml.ts` na własny serwer kafelków (np. `tile.openstreetmap.de`,
 MapTiler, Nextzen). Domyślnie EVE nie wysyła lokalizacji do żadnego z nich.
