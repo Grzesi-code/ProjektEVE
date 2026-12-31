@@ -379,7 +379,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
    */
   const scheduleModelWarmup = useCallback(() => {
     clearModelWarmup();
-    for (const delay of [2000, 6000, 15000, 40000]) {
+    for (const delay of [2000, 6000, 15000, 40000, 90000]) {
       const timer = setTimeout(async () => {
         const a = adapterRef.current;
         if (!a || modelsRef.current.length > 0) return;
@@ -428,6 +428,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         else if (event.type === 'sessions.changed') setSessionsVersion((v) => v + 1);
       });
       a.start();
+      // Arm the warmup retries before the first catalog call: on a slow first start that
+      // request can take a long time, and the retries are what unstick an empty model list.
+      scheduleModelWarmup();
       try {
         const res = await a.listModels();
         setModels(res.models);
@@ -436,7 +439,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       } catch (err) {
         showNotice(describeError(err));
       }
-      if (modelsRef.current.length === 0) scheduleModelWarmup();
     },
     [scheduleModelWarmup, showNotice, teardownAdapter],
   );
@@ -453,6 +455,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       const message = err instanceof Error ? err.message : describeError(err);
       const probed = await probeEngine().catch(() => null);
+      if (probed?.status === 'running') {
+        // The engine became healthy after the wait timed out — use it instead of showing an error.
+        await onEngineUp(probed);
+        return;
+      }
       setEngine({ ...(probed ?? INITIAL_ENGINE), status: 'error', error: message });
     } finally {
       startingRef.current = false;

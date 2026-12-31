@@ -490,18 +490,55 @@ export type StartOptions = {
 /**
  * Starts the engine (if not already running) and waits until /api/info answers
  * with the captured password. Tries the next port when the engine fails to bind.
+ * A process that is still starting (first boot on a slow device, whole-app restart)
+ * is awaited instead of being killed and restarted in a loop.
  */
 export async function startEngine(options: StartOptions = {}): Promise<EngineSnapshot> {
   const native = getNative();
   if (!native) throw new Error('Moduł natywny EVE nie jest dostępny w tej kompilacji.');
-  const timeoutMs = options.timeoutMs ?? 40_000;
+  const timeoutMs = options.timeoutMs ?? 120_000;
 
   // Already running and healthy?
   const current = await probeEngine();
   if (current.status === 'running') return current;
 
-  // Make sure a previous attempt is fully stopped before starting a new one.
-  if (current.status === 'starting' || current.status === 'error') {
+  /** Waits for /api/info on `port`; `alive` is true while the process is still starting. */
+  const waitUntilReady = async (
+    port: number,
+    deadline: number,
+    attemptStarted: number,
+  ): Promise<{ snap: EngineSnapshot; alive: boolean }> => {
+    let alive = false;
+    while (Date.now() < deadline) {
+      await sleep(300);
+      const nativeInfo = getRuntimeInfo();
+      if (nativeInfo.port !== port) continue;
+      if (nativeInfo.status === 'error') return { snap: await probeEngine(), alive: false };
+      if (nativeInfo.status === 'stopped') {
+        // service ended without an error state (e.g. bind failure) → try next port
+        if (Date.now() > attemptStarted + 1500) return { snap: await probeEngine(), alive: false };
+        continue;
+      }
+      // native status is 'starting' or 'running' → the process is alive
+      alive = true;
+      if (nativeInfo.status === 'running' && nativeInfo.password) {
+        const snap = await probeEngine();
+        options.onProgress?.(snap);
+        if (snap.status === 'running') return { snap, alive: true };
+        // process is up but HTTP not answering yet → keep waiting
+      }
+    }
+    return { snap: await probeEngine(), alive };
+  };
+
+  if (current.status === 'starting') {
+    // An engine process is already starting (e.g. a previous slow attempt). Wait for it
+    // rather than stopping it — a first start under translation can take well over a minute.
+    const { snap, alive } = await waitUntilReady(current.port, Date.now() + timeoutMs, Date.now() - timeoutMs);
+    if (snap.status === 'running') return snap;
+    if (alive) throw new Error(snap.error || 'Silnik nie odpowiedział na 127.0.0.1 w wyznaczonym czasie.');
+  } else if (current.status === 'error') {
+    // Make sure a failed attempt is fully stopped before starting a new one.
     native.stopEngine();
     await sleep(600);
   }
@@ -511,31 +548,12 @@ export async function startEngine(options: StartOptions = {}): Promise<EngineSna
   let lastSnapshot: EngineSnapshot = current;
 
   for (const port of candidates) {
+    const attemptStarted = Date.now();
     native.startEngine(port);
-    const deadline = Date.now() + timeoutMs;
-    let sawRunning = false;
-    while (Date.now() < deadline) {
-      await sleep(300);
-      const nativeInfo = getRuntimeInfo();
-      if (nativeInfo.port !== port) continue;
-      if (nativeInfo.status === 'error') {
-        lastSnapshot = await probeEngine();
-        break;
-      }
-      if (nativeInfo.status === 'running' && nativeInfo.password) {
-        sawRunning = true;
-        const snap = await probeEngine();
-        lastSnapshot = snap;
-        options.onProgress?.(snap);
-        if (snap.status === 'running') return snap;
-        // process is up but HTTP not answering yet → keep waiting
-      } else if (nativeInfo.status === 'stopped' && Date.now() > deadline - timeoutMs + 1500) {
-        // service ended without an error state (e.g. bind failure) → try next port
-        lastSnapshot = await probeEngine();
-        break;
-      }
-    }
-    if (sawRunning) break; // engine runs on this port but is slow — do not try another port
+    const { snap, alive } = await waitUntilReady(port, attemptStarted + timeoutMs, attemptStarted);
+    lastSnapshot = snap;
+    if (snap.status === 'running') return snap;
+    if (alive) break; // engine runs on this port but is slow — do not try another port or kill it
   }
 
   const final = await probeEngine();

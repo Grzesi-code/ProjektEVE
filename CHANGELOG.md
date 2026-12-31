@@ -32,6 +32,32 @@ duży update).
   Advisories (usunięto adres e-mail z `SECURITY.md`), a historyczny wpis `0.1.0-alpha.1`
   skrócono do faktów o projekcie.
 
+## [0.7.0] - 2026-12-31
+
+Wydanie poprawkowe po testach emulatorowych wydania 0.6.9: onboarding, start silnika na
+wolnych urządzeniach i status połączenia z internetem.
+
+### Fixed
+- **Onboarding — ponowienie startu silnika**: przycisk główny „Spróbuj ponownie” był
+  nieaktywny, gdy silnik nie wystartował (jedyną drogą był mały przycisk odświeżania). Teraz
+  przycisk główny uruchamia silnik ponownie, a jego etykieta zależy od stanu („Uruchom
+  silnik”, „Uruchamiam silnik…”, „Dalej”).
+- **Onboarding — pominięcie klucza**: puste pole klucza nie kończy się już błędem. Krok
+  można pominąć przyciskiem głównym „Dalej bez klucza” albo linkiem „Pomiń — wybiorę model
+  bez klucza”, zgodnie z informacją o darmowym modelu Big Pickle.
+- **Onboarding — pusta lista modeli**: karta zamiast odsyłać do kroku „Klucz” informuje, że
+  katalog modeli jeszcze się ładuje, i udostępnia przycisk „Odśwież listę modeli”.
+- **Katalog modeli po starcie silnika**: ponowienia pobrania listy modeli są uzbrajane przed
+  pierwszym zapytaniem do silnika (nie po jego zakończeniu) i obejmują też próbę po 90 s, więc
+  wolny pierwszy start nie zostawia wyboru modelu z pustą listą.
+- **Start silnika na wolnych urządzeniach**: limit oczekiwania zwiększono z 40 s do 120 s,
+  a silnik będący w trakcie uruchamiania jest doczekiwany zamiast zatrzymywanego i
+  uruchamianego od nowa w pętli. Jeśli `/api/info` zacznie odpowiadać po przekroczeniu czasu,
+  aplikacja przechodzi do stanu działającego silnika zamiast pokazywać błąd.
+- **Status połączenia z internetem**: dodano uprawnienie `ACCESS_NETWORK_STATE` do
+  manifestu i konfiguracji Expo. Bez niego odczyt `ConnectivityManager` kończył się błędem
+  i wiersz w Ustawieniach zawsze pokazywał „brak połączenia”.
+
 ## [0.6.9] - 2026-12-31
 
 Ergonomia czatu i poprawki: wklejanie ze schowka (tekst i zdjęcia), zaznaczanie tekstu

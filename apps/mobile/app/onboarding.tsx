@@ -44,6 +44,7 @@ export default function OnboardingScreen() {
     setModelKey,
     saveKey,
     removeCredential,
+    refreshModels,
     updateSettings,
     providerNames,
     showNotice,
@@ -74,12 +75,13 @@ export default function OnboardingScreen() {
   };
 
   const onSaveKey = async () => {
-    if (!preset || preset.local) {
+    if (!preset || preset.local || key.trim().length === 0) {
+      // Empty key is allowed: free models (e.g. Big Pickle) work without one.
       goNext();
       return;
     }
     if (key.trim().length < 8) {
-      setKeyError('To nie wygląda na klucz API. Wklej pełny klucz providera.');
+      setKeyError('To nie wygląda na klucz API. Wklej pełny klucz providera albo zostaw pole puste.');
       return;
     }
     setSaving(true);
@@ -96,14 +98,31 @@ export default function OnboardingScreen() {
     }
   };
 
+  const enginePending = engineBusy || engine.status === 'starting';
   const canContinue =
-    step === 0 ? true : step === 1 ? engineRunning : step === 2 ? true : step === 3 ? Boolean(selectedModel) : true;
+    step === 0 ? true : step === 1 ? engineRunning || !enginePending : step === 2 ? true : step === 3 ? Boolean(selectedModel) : true;
   const primaryLabel =
-    step === 0 ? 'Zaczynamy' : step === 1 ? (engineRunning ? 'Dalej' : engineBusy ? 'Uruchamiam silnik…' : 'Spróbuj ponownie') : step === 2 ? 'Zapisz klucz i dalej' : step === 3 ? 'Dalej' : 'Otwórz rozmowy';
+    step === 0
+      ? 'Zaczynamy'
+      : step === 1
+        ? engineRunning
+          ? 'Dalej'
+          : enginePending
+            ? 'Uruchamiam silnik…'
+            : engine.status === 'error'
+              ? 'Spróbuj ponownie'
+              : 'Uruchom silnik'
+        : step === 2
+          ? !preset || preset.local || key.trim().length === 0
+            ? 'Dalej bez klucza'
+            : 'Zapisz klucz i dalej'
+          : step === 3
+            ? 'Dalej'
+            : 'Otwórz rozmowy';
 
   const onPrimary = () => {
     if (step === 1 && !engineRunning) {
-      void startEngine();
+      if (!enginePending) void startEngine();
       return;
     }
     if (step === 2) {
@@ -329,9 +348,24 @@ export default function OnboardingScreen() {
                 <AppText variant="heading">Brak modeli</AppText>
                 <AppText variant="callout" color={colors.textMuted} style={{ marginTop: space.sm }}>
                   {models.length === 0
-                    ? 'Silnik nie zwrócił jeszcze listy modeli. Wróć do kroku „Klucz” i dodaj klucz providera albo poczekaj chwilę i odśwież.'
+                    ? 'Lista modeli jeszcze się ładuje. Silnik uzupełnia katalog chwilę po starcie — odśwież listę albo poczekaj.'
                     : 'Żaden model nie pasuje do wyszukiwania.'}
                 </AppText>
+                {models.length === 0 && engineRunning ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => void refreshModels()}
+                    style={({ pressed }) => [
+                      { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 8, marginTop: space.md, paddingVertical: 8 },
+                      pressed ? { opacity: 0.7 } : null,
+                    ]}
+                  >
+                    <RefreshCw size={15} color={colors.accentText} strokeWidth={2} />
+                    <AppText variant="caption" color={colors.accentText}>
+                      Odśwież listę modeli
+                    </AppText>
+                  </Pressable>
+                ) : null}
               </Card>
             ) : (
               <Card padded={false} style={{ marginTop: space.md }}>
@@ -401,9 +435,9 @@ export default function OnboardingScreen() {
 
       <View style={styles.footer}>
         {step === 2 ? (
-          <Pressable accessibilityRole="button" onPress={() => { setProviderId('local'); goNext(); }} style={{ paddingVertical: 10, alignSelf: 'center', marginBottom: space.sm }}>
+          <Pressable accessibilityRole="button" onPress={goNext} style={{ paddingVertical: 10, alignSelf: 'center', marginBottom: space.sm }}>
             <AppText variant="caption" color={colors.textMuted}>
-              Pomiń — mam lokalny model
+              Pomiń — wybiorę model bez klucza
             </AppText>
           </Pressable>
         ) : null}
