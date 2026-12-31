@@ -3,7 +3,7 @@
   "version": "0.6.7",
   "private": true,
   "license": "MIT",
-  "description": "EVE design system â€” Nothing OS style tokens and components (React Native).",
+  "description": "EVE design system — Nothing OS style tokens and components (React Native).",
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",

@@ -6,7 +6,7 @@ Wszystkie istotne zmiany w projekcie EVE. Format oparty na
 Wersjonowanie od `0.2.0`: **SemVer 2.0.0 (`X.Y.Z`)** — `MAJOR` zostaje `0` do 1.0, `MINOR`
 (środkowa cyfra) to nowe funkcje / duży update i zeruje `PATCH`, a `PATCH` (ostatnia cyfra) to
 poprawki błędów. Przykłady: `0.2.0` (nowe funkcje) → `0.2.1` (poprawka) → `0.3.0` (kolejny
-duży update). Szczegóły w `docs/VERSIONING.md`.
+duży update).
 
 ## [Unreleased]
 
@@ -26,6 +26,9 @@ duży update). Szczegóły w `docs/VERSIONING.md`.
 - **Zasady dla asystentów AI**: dodano `AGENTS.md`, `CLAUDE.md` i
   `.github/copilot-instructions.md` — profesjonalny ton, brak emoji i zwrotów typowych dla AI,
   brak podpisów AI, zakaz edycji `.gitignore` i zmiany historii gita bez zgody użytkownika.
+- **Porządki**: usunięto odwołania do niepublikowanych plików `docs/` z CHANGELOG i komentarzy
+  w kodzie, poprawiono uszkodzone kodowanie opisu `packages/ui/package.json` oraz przykłady
+  w `AGENTS.md`.
 
 ## [0.6.7] - 2026-12-31
 
@@ -117,8 +120,9 @@ klucza debug), arkusz marki w zasobach wydania i poprawki UI znalezione w testac
 - **Podpisany release**: własny keystore (`keystore/eve-release.keystore`, PKCS12, RSA 4096,
   alias `eve-release`, ważność do 2056) + plugin `apps/mobile/plugins/withReleaseSigning.js`,
   który po `expo prebuild` wstrzykuje `signingConfigs.release` z `keystore.properties`
-  (plik gitignored; gdy go brak — build zostaje na kluczu debug). Instrukcja i odcisk palca:
-  `docs/RELEASE-SIGNING.md` (niepublikowane).
+  (plik gitignored; gdy go brak — build zostaje na kluczu debug). Odcisk palca certyfikatu
+  znajduje się w `SECURITY.md`; szczegóły konfiguracji podpisu pozostają w dokumentacji
+  maintainera poza repozytorium.
 - **Zasoby marki w wydaniu**: paczka `EVE-<wersja>-brand.zip` z plikami PNG/SVG z `brand/`
   (ikona, znak, monochrom, logo poziome/pionowe, baner, arkusz marki) — do wpisów, postów
   i motywów; README linkuje do grafiki zamiast hostingować zrzuty.
@@ -379,21 +383,21 @@ Pierwsze wydanie: plan i research, jeszcze bez kodu aplikacji.
 
 ### Added
 - `README.md` — opis projektu, status, planowana struktura repo.
-- `docs/ARCHITECTURE.md` — **OpenCode jako backend, wszystko lokalnie**: telefon (Android) →
+- Dokumentacja architektury (lokalna) — **OpenCode jako backend, wszystko lokalnie**: telefon (Android) →
   OpenCode na telefonie (`127.0.0.1` w osadzonym Linuksie) → model z kluczem użytkownika
   (BYOK / lokalny model) → odpowiedź; open source MIT, zero hostingu, zero kont, zero chmury;
   warstwy asystenta (czat, obrazy, web search, głos, pamięć, integracje telefonu), ryzyka, źródła.
-- `docs/RESEARCH.md` — research: istniejące aplikacje (oficjalne OpenCode Mobile i klienci
+- Dokumentacja researchu (lokalna) — istniejące aplikacje (oficjalne OpenCode Mobile i klienci
   społecznościowi), możliwości OpenCode V2 (API, `@opencode/client`, `@opencode/sdk`, pairing,
   push, głos), hosting OpenCode w chmurze (§3.8), porównanie stacków, sposoby łączności
   z każdego miejsca, bezpieczeństwo, ryzyka i źródła.
-- `docs/PLAN.md` — wizja (lokalny asystent AI na Androidzie, OpenCode jako backend, MIT),
+- Dokumentacja planu (lokalna) — wizja (lokalny asystent AI na Androidzie, OpenCode jako backend, MIT),
   zakres 0.1 (in/out of scope), architektura
   (mobile + `services/cloud`), przepływy UX, ekrany, roadmapa `0.1.0-alpha.2` → `0.1.0`,
   testy, CI/CD, ryzyka, kierunki po 0.1.
-- `docs/VERSIONING.md` — zasady wersjonowania SemVer z prerelease, kanały alpha/beta/stable,
+- Dokumentacja wersjonowania (lokalna) — zasady SemVer z prerelease, kanały alpha/beta/stable,
   build numbers, proces wydawniczy.
-- `docs/MCP-INDEPENDENCE.md` — zasada **niezależności od MCP** (nie zakaz): rdzeń działa
+- Dokumentacja zasad MCP (lokalna) — zasada **niezależności od MCP** (nie zakaz): rdzeń działa
   w 100% bez MCP, MCP może istnieć jako opcjonalny dodatek (później, w osobnym module,
   za feature flagą), tabela funkcji, sposób egzekwowania (rozdział pakietów, check w CI,
   test „no-MCP”, przeglądy na koniec kamieni milowych).
@@ -402,9 +406,9 @@ Pierwsze wydanie: plan i research, jeszcze bez kodu aplikacji.
 ### Changed
 - **Decyzja (30.12.2026): runtime = najpierw natywny build OpenCode pod Androida (Bionic, arm64,
   bez Linuksa) — droga A**; proot (B) tylko jako fallback. Kryteria A dopisane w
-  `docs/ARCHITECTURE.md §2.1` (pełne `/api/*` + SSE, stabilny start, foreground service,
+  dokumentacji architektury (sekcja 2.1; pełne `/api/*` + SSE, stabilny start, foreground service,
   start < ~5 s, rozsądny RAM/bateria).
-- `docs/ARCHITECTURE.md §2.1`, `docs/PLAN.md`, `docs/RESEARCH.md §3.8`: runtime na Androidzie —
+- Dokumentacja architektury (sekcja 2.1), planu i researchu (sekcja 3.8): runtime na Androidzie —
   **natywny build OpenCode/aarch64 (Bionic) bez Linuksa** jako rekomendacja (społecznościowe
   buildy: `bd-loser/opencode-bionic`, `DARKBOYJYOTI/termux-opencode`, `murafdev/opencode-termux`,
   `Astreele/opencode-android`), **minimalny rootfs w proot** jako fallback (wzorzec
@@ -413,20 +417,21 @@ Pierwsze wydanie: plan i research, jeszcze bez kodu aplikacji.
   Androidzie**, w którym **OpenCode jest lokalnym backendem na telefonie** (`opencode serve`
   na `127.0.0.1` w osadzonym środowisku Linux), a modele działają na kluczach użytkownika
   (BYOK) lub lokalnym modelu. **Zero hostingu, zero kont, zero chmury EVE, zero telemetrii.**
-  Usunięto `docs/CLOUD.md` (EVE Cloud) i zastąpiono `docs/ARCHITECTURE.md`; przepisano
-  `README.md`, `docs/PLAN.md`, `docs/RESEARCH.md`, `docs/MCP-INDEPENDENCE.md`,
-  `docs/VERSIONING.md`. **Tylko Android** — iOS nie jest wspierany.
+  Usunięto dokumentację EVE Cloud i zastąpiono ją dokumentacją architektury; zaktualizowano
+  `README.md` oraz dokumentację wewnętrzną (plan, research, zasady MCP, wersjonowanie).
+  **Tylko Android** — iOS nie jest wspierany.
 - Wcześniejsze notatki z tego samego dnia (EVE Cloud / Cloudflare Durable Object, potem
   warstwy „Projekt/workspace”, „Telefon jako pełny agent (Android)”, „parowanie z laptopem”)
   są **nieaktualne** — zastąpione kierunkiem lokalnym.
-- `docs/RESEARCH.md §3.7`: audyt kodu oficjalnej aplikacji `anomalyco/opencode-mobile` —
+- Research (sekcja 3.7): audyt kodu oficjalnej aplikacji `anomalyco/opencode-mobile` —
   znaleziono realne użycie MCP (client-MCP WebSocket `/api/experimental/client-mcp`,
   MCP Apps, panel MCP w ustawieniach). EVE zachowuje niezależność: w 0.1 zero kodu MCP,
   później MCP tylko jako opcjonalny moduł.
 - Polityka MCP przeformułowana z „zero MCP / zakaz” na **„niezależność od MCP”**:
-  MCP może być, ale nigdy nie może być wymagany (`docs/PLAN.md`, `docs/RESEARCH.md §3.6`).
-- *(historia tego samego dnia)* przejście przez kierunek „EVE Cloud” (odrzucony —
-  użytkownik nie chce nic hostować) do kierunku finalnego: lokalny OpenCode na Androidzie.
+  MCP może być, ale nigdy nie może być wymagany (dokumentacja wewnętrzna: plan, research
+  sekcja 3.6).
+- *(historia tego samego dnia)* przejście przez kierunek „EVE Cloud” (odrzucony) do kierunku
+  finalnego: lokalny OpenCode na Androidzie.
 
 [Unreleased]: https://github.com/Grzesi-code/ProjektEVE/compare/v0.6.7...HEAD
 [0.5.0]: https://github.com/Grzesi-code/ProjektEVE/releases/tag/v0.5.0

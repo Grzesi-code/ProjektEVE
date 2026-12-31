@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// EVE — MCP independence check (docs/MCP-INDEPENDENCE.md).
+// EVE — MCP independence check.
 // Fails when core packages/app depend on MCP, when anything outside the adapter
 // imports @opencode/client, or when the app reaches outside loopback hosting.
 import { readdirSync, readFileSync, statSync } from 'node:fs';

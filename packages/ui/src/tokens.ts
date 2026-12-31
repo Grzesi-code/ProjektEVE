@@ -1,5 +1,5 @@
 /**
- * EVE design tokens — Nothing OS style (docs/UI.md).
+ * EVE design tokens — Nothing OS style.
  * Pure black canvas, white type, Nothing red only for action/state, dot-matrix accents.
  */
 export const colors = {

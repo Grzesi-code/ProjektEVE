@@ -6,14 +6,13 @@ Asystenci AI pracujący w tym repozytorium mają obowiązek przestrzegać poniż
 ## Styl komunikacji i dokumentacji
 
 - Ton: neutralny, rzeczowy, formalny. Tryb rozkazujący lub bezosobowy („należy”, „dodać”).
-- Brak emoji, wykrzykników, żartów, kolokwializmów, slangu i zwrotów adresowanych bezpośrednio
-  do czytelnika (np. „Dzięki, że chcesz pomóc!”, „Pamiętaj”, „śmiało”, „Spokojnie”,
-  „dwa razy sprawdzaj, co wrzucasz”).
-- Brak zwrotów typowych dla AI (np. „Mam nadzieję, że to pomoże”, „Gotowe!”, „Prosto i elegancko”)
-  oraz brak podpisów AI w kodzie, dokumentacji, commitach i PR-ach (np. „Generated with...”,
+- Brak emoji, wykrzykników, żartów, kolokwializmów, slangu i bezpośrednich zwrotów do
+  czytelnika (podziękowań, próśb o uwagę, potocznych określeń).
+- Brak zwrotów typowych dla asystentów AI (zapowiedzi gotowości, zapewnienia o pomocy, ocen
+  stylu) oraz brak podpisów AI w kodzie, dokumentacji, commitach i PR-ach (np. „Generated with...”,
   „Co-Authored-By: AI”).
 - Konkretne, kompletne zdania. Listy i tabele tylko wtedy, gdy poprawiają czytelność.
-- Poprawna polszczyzna, polskie znaki, kodowanie UTF-8, bez emotikonów i skrótów typu „XD”.
+- Poprawna polszczyzna, polskie znaki, kodowanie UTF-8, bez emotikonów i potocznych skrótów.
 
 ## Bezpieczeństwo repozytorium
 
