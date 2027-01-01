@@ -77,9 +77,13 @@ export function createOpenCodeAdapter(options: TransportOptions) {
   }
 
   /**
-   * Keeps per-session instruction entries in sync with EVE's memory and active chat modes.
-   * `entries` maps raw instruction keys (e.g. `eve.memory`, `eve.mode.thinking`) to their text;
-   * an empty value removes the entry. Unchanged entries are skipped.
+   * Keeps per-session instruction entries in sync with EVE's memory, active chat
+   * modes and plugin instructions. `entries` maps raw instruction keys (e.g.
+   * `eve.memory`, `eve.mode.thinking`, `eve.plugin.fit.persona`) to their text;
+   * an empty value removes that entry. Only the keys MENTIONED in `entries` are
+   * touched — keys owned by another writer (a plugin syncing its own persona on
+   * the same session) are never removed by an unrelated sync. Unchanged entries
+   * are skipped.
    */
   async function syncSessionInstructions(sessionID: string, entries: Record<string, string | undefined>): Promise<void> {
     const target: Record<string, string> = {};
@@ -88,9 +92,8 @@ export function createOpenCodeAdapter(options: TransportOptions) {
       if (text) target[key] = text;
     }
     const previous = instructionEntries.get(sessionID) ?? {};
-    const allKeys = new Set([...Object.keys(previous), ...Object.keys(target)]);
     const tasks: Promise<void>[] = [];
-    for (const key of allKeys) {
+    for (const key of Object.keys(entries)) {
       const value = target[key] ?? '';
       if ((previous[key] ?? '') === value) continue;
       tasks.push(
@@ -101,7 +104,7 @@ export function createOpenCodeAdapter(options: TransportOptions) {
     }
     if (tasks.length === 0) return;
     await Promise.all(tasks);
-    instructionEntries.set(sessionID, target);
+    instructionEntries.set(sessionID, { ...previous, ...target });
   }
 
   async function resyncSession(sessionID: string): Promise<void> {
@@ -193,6 +196,39 @@ export function createOpenCodeAdapter(options: TransportOptions) {
         ...(model ? { model: { providerID: model.providerID, id: model.modelID } } : {}),
       });
       return typeof res.text === 'string' ? res.text : '';
+    },
+
+    /**
+     * One-shot generation with an inline image (vision models). Runs in a
+     * throwaway session that is deleted right after, so the image never stays
+     * in any conversation history. Used by plugins (meal photo recognition).
+     */
+    async generateWithImage(
+      prompt: string,
+      image: { base64: string; mime: string; name?: string },
+      model?: ModelRef,
+    ): Promise<string> {
+      const session = await client.session.create({ title: 'EVE (jednorazowe)' });
+      const sessionID = (session as ApiSession).id;
+      try {
+        if (model) {
+          await client.session.switchModel({ sessionID, model: toApiModelRef(model) });
+        }
+        const res = await client.session.generate({
+          sessionID,
+          prompt,
+          files: [
+            {
+              uri: `data:${image.mime};base64,${image.base64}`,
+              source: { type: 'inline' as const },
+              name: image.name ?? 'zdjecie',
+            },
+          ],
+        });
+        return typeof res.text === 'string' ? res.text : '';
+      } finally {
+        await client.session.remove({ sessionID }).catch(() => {});
+      }
     },
 
     /* ---------------- chat ---------------- */

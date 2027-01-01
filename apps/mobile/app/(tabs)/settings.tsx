@@ -7,6 +7,7 @@ import * as LocalAuthentication from 'expo-local-authentication';
 import {
   ArrowLeftRight,
   Bell,
+  Blocks,
   Brain,
   Cpu,
   Download,
@@ -60,6 +61,7 @@ import { Field } from '@/components/Field';
 import { ModelPickerSheet } from '@/components/ModelPickerSheet';
 import { useConfirm } from '@/components/ConfirmProvider';
 import { useApp } from '@/state/AppProvider';
+import { usePlugins } from '@/plugins/PluginProvider';
 import { exportConversationsToJson } from '@/utils/exportConversations';
 import { checkForUpdate, downloadUpdate, formatUpdateSize, installUpdate, type UpdateCheck } from '@/updater';
 import { areNotificationsEnabled, getNetworkStatus, requestNotificationPermission, type NetworkStatus } from '@eve/runtime';
@@ -131,6 +133,7 @@ export default function SettingsScreen() {
     saveWebSearch,
     saveNimKey,
   } = useApp();
+  const { registry } = usePlugins();
 
   const [modelSheet, setModelSheet] = useState(false);
   const [keysSheet, setKeysSheet] = useState(false);
@@ -610,6 +613,18 @@ export default function SettingsScreen() {
             subtitle={`${memory.facts.length} faktów · ${Object.values(memory.sessions).filter((s) => s.summary?.trim()).length} streszczeń · profil, AGENTS.md i MEMORY.md`}
             value={memory.settings.enabled ? 'Włączona' : 'Wyłączona'}
             onPress={() => router.push('/memory')}
+          />
+        </Card>
+
+        {/* WTYCZKI */}
+        <SectionLabel>WTYCZKI</SectionLabel>
+        <Card padded={false}>
+          <ListRow
+            icon={Blocks}
+            title="Wtyczki"
+            subtitle="opcjonalne moduły (np. EVE Fit) · instalacja za zgodą, dane lokalnie"
+            value={`${Object.keys(registry).length} zainst.`}
+            onPress={() => router.push('/plugins')}
           />
         </Card>
 

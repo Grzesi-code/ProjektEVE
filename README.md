@@ -31,6 +31,7 @@ EVE  →  OpenCode na telefonie  →  model (Twój klucz)  →  odpowiedź
 | **Pamięć** | profil, fakty, streszczenia rozmów — w prywatnym katalogu aplikacji |
 | **BYOK** | OpenAI, Anthropic, Google, OpenRouter, OpenCode Zen, NVIDIA NIM |
 | **Dane** | zajętość pamięci, eksport rozmów do JSON, czyszczenie kategorii |
+| **Wtyczki** | opcjonalne moduły instalowane za zgodą (Ustawienia → Wtyczki); pierwsza: **EVE Fit** — dziennik posiłków (ręcznie lub ze zdjęcia), bilans kalorii i makro z bazy produktów, plany treningowe z timerem przerw, czat „Fit" |
 
 **Nie jest to IDE** — bez terminala, gita i repozytoriów. To codzienny asystent.
 
@@ -49,8 +50,10 @@ F-Droid pojawią się, gdy tylko przejdą wymagane tam buildy.
 
 - **Zero serwerów EVE.** Nie ma kont, subskrypcji, analityki, reklam, crash-reportów.
 - **Wszystko lokalnie.** Rozmowy, pamięć, klucze i piny leżą w prywatnym katalogu aplikacji.
+  Dane zainstalowanych wtyczek (np. EVE Fit) również — a ich usunięcie kasuje dane trwale.
 - **Na zewnątrz wychodzą tylko:** zapytania do providera modelu, zapytania wyszukiwania
-  (jeśli włączysz Sieć), kafelki mapy z OpenStreetMap (jeśli otworzysz mapę).
+  (jeśli włączysz Sieć), kafelki mapy z OpenStreetMap (jeśli otworzysz mapę) oraz — po
+  zainstalowaniu EVE Fit — nazwy produktów do bazy Open Food Facts (bez zdjęć i profilu).
 - Szczegóły: [`PRIVACY.md`](PRIVACY.md).
 
 ## Budowanie z kodu

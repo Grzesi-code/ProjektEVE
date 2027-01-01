@@ -32,8 +32,10 @@ Asystenci AI pracujący w tym repozytorium mają obowiązek przestrzegać poniż
 
 - EVE działa lokalnie na telefonie: zero serwerów EVE, zero kont, zero telemetrii. OpenCode jest
   lokalnym backendem, a EVE klientem czatu.
-- **Pluginy i EVE Fit są w fazie planowania** — nie ma ich w kodzie ani w API. Nie należy ich
-  opisywać jako działających funkcji.
+- **System pluginów i EVE Fit (MVP 0.1) istnieją w kodzie** (`packages/plugin-sdk`,
+  `packages/plugin-eve-fit`), ale nie były jeszcze zweryfikowane na urządzeniu — nie należy
+  opisywać ich jako w pełni przetestowanych funkcji. Wtyczki są opcjonalne, instalowane za
+  zgodą i komunikują się z rdzeniem wyłącznie przez publiczne API hosta (`PluginHost`).
 - `packages/core` nie może importować `@opencode/client` ani zależeć od MCP
   (`pnpm check:mcp` weryfikuje tę zasadę).
 

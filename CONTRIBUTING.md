@@ -53,8 +53,9 @@ Najważniejsze wymagania:
 EVE działa lokalnie na telefonie: zero serwerów EVE, zero kont, zero telemetrii. OpenCode jest
 lokalnym backendem, a EVE klientem czatu.
 
-- **Pluginy i EVE Fit są w fazie planowania** — nie ma ich w kodzie ani w API. Nie należy
-  dodawać dokumentacji ani przykładów opisujących je jako działającą funkcję.
+- **System pluginów i EVE Fit (MVP 0.1) istnieją w kodzie** (`packages/plugin-sdk`,
+  `packages/plugin-eve-fit`), ale nie były jeszcze zweryfikowane na urządzeniu — nie należy
+  dodawać dokumentacji ani przykładów opisujących je jako w pełni przetestowaną funkcję.
 - Nie należy dodawać zależności wymagających hostingu, konta użytkownika ani telemetrii.
 - `packages/core` nie może importować `@opencode/client` ani zależeć od MCP
   (`pnpm check:mcp` weryfikuje tę zasadę).

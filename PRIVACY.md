@@ -27,9 +27,11 @@ Wszystko w prywatnym katalogu aplikacji (`/data/data/dev.eve.assistant/`), dost�
 | klucz NVIDIA NIM | zmienna środowiskowa procesu silnika |
 | piny na mapie | lokalny magazyn aplikacji (`eve.places.v1`) |
 | ustawienia, czcionka, motyw | lokalny magazyn aplikacji |
+| dane wtyczek (np. EVE Fit: dziennik posiłków, plany, historia treningów, cele) | prywatny katalog aplikacji (baza SQLite wtyczki); zdjęcia posiłków tylko, gdy je zachowasz |
 
 Klucze API nigdy nie są logowane ani wysyłane do EVE — trafiają wyłącznie do lokalnego procesu
-OpenCode. Usunięcie aplikacji usuwa wszystkie te dane.
+OpenCode. Usunięcie aplikacji usuwa wszystkie te dane. Usunięcie wtyczki (Ustawienia → Wtyczki)
+usuwa trwale wszystkie jej dane.
 
 ## Co opuszcza telefon
 
@@ -47,6 +49,12 @@ Tylko to, o co sam poprosisz, i tylko do usług, które sam wybierzesz:
 4. **Lokalizacja urządzenia** — tylko po włączeniu „Moja lokalizacja” w załącznikach lub przycisku
    na mapie. Uprawnienie jest opcjonalne i możesz je cofnąć w ustawieniach Androida; EVE nie
    prowadzi historii lokalizacji.
+5. **Wtyczki (tylko po zainstalowaniu, za zgodą)** — EVE Fit wysyła **nazwy produktów** (tekst)
+   do publicznej bazy Open Food Facts (`world.openfoodfacts.org`, HTTPS, bez klucza i konta),
+   żeby policzyć kalorie i makroskładniki. Nie wychodzą tam zdjęcia, dane profilu ani historia;
+   zdjęcia posiłków trafiają wyłącznie do providera modelu, gdy sam je dodasz (jak w każdej
+   rozmowie), a po rozpoznaniu są kasowane, chyba że je zachowasz. Zdjęcia zachowane i cała
+   reszta danych wtyczki zostają na telefonie.
 
 ## Uprawnienia Androida
 

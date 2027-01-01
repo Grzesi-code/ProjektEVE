@@ -16,6 +16,7 @@ import { JetBrainsMono_400Regular, JetBrainsMono_500Medium } from '@expo-google-
 import { AppText, DotMatrix, EveThemeProvider, Pill, colors, space } from '@eve/ui';
 import { ConfirmProvider } from '@/components/ConfirmProvider';
 import { AppProvider, useApp } from '@/state/AppProvider';
+import { PluginProvider } from '@/plugins/PluginProvider';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -119,6 +120,7 @@ function ThemedRoot() {
         <Stack.Screen name="memory" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="storage" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="map" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="plugins" options={{ animation: 'slide_from_right' }} />
       </Stack>
       {notice ? (
         <View pointerEvents="none" style={[styles.noticeWrap, { bottom: insets.bottom + 86 }]}>
@@ -169,9 +171,11 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AppProvider>
-        <ConfirmProvider>
-          <Root />
-        </ConfirmProvider>
+        <PluginProvider>
+          <ConfirmProvider>
+            <Root />
+          </ConfirmProvider>
+        </PluginProvider>
       </AppProvider>
     </SafeAreaProvider>
   );

@@ -10,7 +10,29 @@ duży update).
 
 ## [Unreleased]
 
+### Added
+- **System pluginów** (`packages/plugin-sdk`) — kontrakt wtyczek EVE: manifest z uprawnieniami
+  i wersją minimalną (`minCoreVersion`), publiczne API hosta (prywatna magazyn danych,
+  lokalne powiadomienia, wywołania modeli przez lokalny silnik, katalog kart EVE, nawigacja)
+  oraz cykl życia: instalacja za zgodą → aktywacja → dezaktywacja → deinstalacja z usunięciem
+  danych wtyczki. Wtyczki ładują się leniwie (dynamiczny import) — wyłączona wtyczka nie jest
+  ewaluowana i nie holduje żadnych zasobów. Zarządzanie: Ustawienia → Wtyczki (instalacja,
+  włączanie, wyłączanie, usuwanie, podgląd uprawnień).
+- **EVE Fit — pierwsza wtyczka (MVP 0.1)** (`packages/plugin-eve-fit`): dziennik posiłków
+  (ręcznie lub ze zdjęcia), bilans kalorii i makroskładników z lokalnej bazy, plany treningowe
+  z timerem przerw i historią oraz osobny czat „Fit". Zdjęcia posiłków są kasowane po
+  rozpoznaniu, chyba że użytkownik je zachowa; kaloryczność liczy baza produktów (Open Food
+  Facts, cache 7 dni, limit zapytań dzienny), a model podaje wyłącznie nazwy i gramatury.
+  Wszystkie dane wtyczki zapisują się lokalnie (SQLite `eve-fit.db` w prywatnym katalogu
+  aplikacji); deinstalacja usuwa je trwale.
+- **Adapter OpenCode**: metoda `generateWithImage` — jednorazowe zapytanie wizyjne w sesji
+  throwaway (usuwanej po odpowiedzi), używane przez wtyczki do rozpoznawania zdjęć; nie
+  zanieczyszcza historii rozmów.
+
 ### Changed
+- **Synchronizacja instrukcji sesji** (`syncSessionInstructions`): dotyka wyłącznie kluczy
+  podanych w wywołaniu — wcześniejsze zachowanie kasowało też klucze innych autorów (np.
+  instrukcje wtyczek) przy każdej synchronizacji pamięci czatu.
 - **Repozytorium publiczne** — README, `CONTRIBUTING.md` i `SECURITY.md` opisują zasady
   bezpiecznej publikacji (wymóg dwukrotnej weryfikacji zmian przed commitem), a `.gitignore`
   obejmuje dodatkowe pliki lokalne i materiał do podpisu. Poprawiono linki i wymagania budowania

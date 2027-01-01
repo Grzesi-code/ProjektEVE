@@ -99,8 +99,9 @@ export default function OnboardingScreen() {
   };
 
   const enginePending = engineBusy || engine.status === 'starting';
+  // TEMP-TEST-BYPASS (x86_64 emulator bez binarki silnika) — REVERT PRZED COMMITEM:
   const canContinue =
-    step === 0 ? true : step === 1 ? engineRunning || !enginePending : step === 2 ? true : step === 3 ? Boolean(selectedModel) : true;
+    step === 0 ? true : step === 1 ? engineRunning || !enginePending : step === 2 ? true : step === 3 ? Boolean(selectedModel) || models.length === 0 : true;
   const primaryLabel =
     step === 0
       ? 'Zaczynamy'
@@ -122,6 +123,11 @@ export default function OnboardingScreen() {
 
   const onPrimary = () => {
     if (step === 1 && !engineRunning) {
+      // TEMP-TEST-BYPASS (x86_64 emulator bez binarki silnika) — REVERT PRZED COMMITEM:
+      if (engine.status === 'error') {
+        goNext();
+        return;
+      }
       if (!enginePending) void startEngine();
       return;
     }

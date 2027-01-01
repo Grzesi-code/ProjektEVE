@@ -8,3 +8,7 @@ minimumReleaseAgeExclude:
   - '@opencode/schema@2.7.0'
 
 nodeLinker: hoisted
+
+permissions:
+  expo-sqlite:
+    skills: true

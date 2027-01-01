@@ -1,0 +1,103 @@
+/**
+ * EVE plugin host API — the only surface through which a plugin talks to EVE.
+ *
+ * The host (the EVE app) implements this interface; plugins receive one
+ * instance scoped to their own id. Everything a plugin can reach (storage,
+ * notifications, model calls, chat sessions, navigation) goes through here —
+ * there is no other back door into the core.
+ */
+
+/** `providerID/modelID` pair, mirroring the core model reference without importing it. */
+export type PluginModelRef = { providerID: string; modelID: string };
+
+export type PluginModelSummary = {
+  key: string;
+  name: string;
+  providerName: string;
+  free: boolean;
+};
+
+/** Namespaced key-value storage; every key is scoped to the plugin id by the host. */
+export type PluginHostStorage = {
+  get<T>(key: string): Promise<T | null>;
+  set(key: string, value: unknown): Promise<void>;
+  remove(key: string): Promise<void>;
+  /** Removes every key of this plugin (used on uninstall). */
+  clear(): Promise<void>;
+};
+
+export type PluginReminderInput = {
+  id: string;
+  title: string;
+  body: string;
+  /** Epoch milliseconds. */
+  at: number;
+  deepLink?: string;
+};
+
+/** Local notifications bridge (system channels; no push, no servers). */
+export type PluginHostNotifications = {
+  areEnabled(): boolean;
+  requestPermission(): void;
+  /** Immediate local notification. Returns false when notifications are off. */
+  notify(input: { title: string; body: string; deepLink?: string }): boolean;
+  /** Adds or replaces one pending local reminder (survives reboots). */
+  scheduleReminder(reminder: PluginReminderInput): boolean;
+  cancelReminder(id: string): boolean;
+};
+
+export type GenerateOptions = {
+  /** Extra system-style instruction injected for this generation only. */
+  system?: string;
+  model?: PluginModelRef;
+};
+
+/**
+ * Model access through the shared local engine. One-shot generations never
+ * create a visible conversation; chat sessions do.
+ */
+export type PluginHostAi = {
+  defaultModel(): Promise<PluginModelRef | null>;
+  listModels(): Promise<PluginModelSummary[]>;
+  generateText(prompt: string, options?: GenerateOptions): Promise<string>;
+  /**
+   * One-shot generation with an image attachment (vision models). The image
+   * is sent to the engine for this call only and is not stored in any chat.
+   */
+  generateWithImage(
+    prompt: string,
+    image: { base64: string; mime: string; name?: string },
+    options?: GenerateOptions,
+  ): Promise<string>;
+  /** Creates (or reuses by title) a dedicated conversation for the plugin. */
+  createChatSession(title: string): Promise<{ sessionID: string }>;
+  /**
+   * Merges silent per-session instructions (plugin persona + context). Keys
+   * not mentioned stay untouched; an empty value removes the entry.
+   */
+  syncChatInstructions(sessionID: string, instructions: Record<string, string>): Promise<void>;
+};
+
+/** EVE card catalog access (the plugin may reference cards in its prompts). */
+export type PluginHostCards = {
+  /** The shared `eve-card` catalog prompt (same one the main chat uses). */
+  prompt(): string;
+};
+
+/** The full host object handed to a plugin at activation time. */
+export type PluginHost = {
+  /** Running EVE core version (SemVer). */
+  readonly coreVersion: string;
+  /** Id of the plugin this host instance is scoped to. */
+  readonly pluginID: string;
+  storage: PluginHostStorage;
+  notifications: PluginHostNotifications;
+  ai: PluginHostAi;
+  cards: PluginHostCards;
+  /** In-app navigation (expo-router path, e.g. `/(tabs)`). */
+  navigate(path: string): void;
+  /** Opens a chat conversation screen by session id. */
+  openChat(sessionID: string): void;
+  /** Transient global notice at the bottom of the screen. */
+  showNotice(text: string): void;
+};

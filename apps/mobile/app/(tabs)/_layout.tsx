@@ -1,22 +1,30 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Tabs, type BottomTabBarProps } from 'expo-router/js-tabs';
-import { MessageCircle, Settings2, type LucideIcon } from 'lucide-react-native';
+import { Dumbbell, MessageCircle, Settings2, type LucideIcon } from 'lucide-react-native';
 import { AppText, colors, haptic, radius, space } from '@eve/ui';
+import { usePlugins } from '@/plugins/PluginProvider';
 
 type TabDef = { name: string; label: string; icon: LucideIcon };
 
-const TABS: TabDef[] = [
+const BASE_TABS: TabDef[] = [
   { name: 'index', label: 'Rozmowy', icon: MessageCircle },
   { name: 'settings', label: 'Ustawienia', icon: Settings2 },
 ];
 
+const FIT_PLUGIN_ID = 'dev.eve.plugin.fit';
+
 /** Nothing-style bottom navigation: a floating pill bar with a white active pill. */
 function EveTabBar({ state, navigateToTab, insets }: BottomTabBarProps) {
+  const { isTabVisible } = usePlugins();
   const activeRoute = state.routes[state.index];
+  // Plugin tabs appear only while their plugin is installed, enabled and activated.
+  const tabs: TabDef[] = isTabVisible(FIT_PLUGIN_ID)
+    ? [...BASE_TABS, { name: 'fit', label: 'Fit', icon: Dumbbell }]
+    : BASE_TABS;
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 12) }]}>
       <View style={styles.bar}>
-        {TABS.map((tab) => {
+        {tabs.map((tab) => {
           const route = state.routes.find((r) => r.name === tab.name);
           const focused = route !== undefined && route.key === activeRoute?.key;
           const Icon = tab.icon;
@@ -50,6 +58,9 @@ export default function TabsLayout() {
     <Tabs tabBar={(props) => <EveTabBar {...props} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.bg } }}>
       <Tabs.Screen name="index" options={{ title: 'Rozmowy' }} />
       <Tabs.Screen name="settings" options={{ title: 'Ustawienia' }} />
+      {/* The fit route is a mount point only; the custom tab bar hides it when the
+          plugin is off and the route itself redirects in that case. */}
+      <Tabs.Screen name="fit" options={{ title: 'Fit' }} />
     </Tabs>
   );
 }
