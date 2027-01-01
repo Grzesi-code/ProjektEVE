@@ -36,7 +36,7 @@ export function HistoryView({
   }
 
   return (
-    <Screen bottomInset>
+    <Screen bottomInset tabBarInset>
       <Header title="Historia treningów" left={<BackButton onPress={onBack} />} />
       <FlatList
         data={ordered}

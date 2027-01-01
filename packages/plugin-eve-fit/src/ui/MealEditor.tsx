@@ -23,7 +23,7 @@ import {
 } from '@eve/ui';
 import type { PluginHost } from '@eve/plugin-sdk';
 import { itemMacros, itemPer100, kcalRange, mealMacros, roundMacros } from '../domain/nutrition';
-import { lookupProduct, loadProductCache, type ProductLookupResult } from '../data/openfoodfacts';
+import { lookupProduct, loadProductCache, type ProductLookupResult, findFallbackProduct } from '../data/openfoodfacts';
 import type { FitMacros, FoodProduct, MealItem } from '../domain/types';
 import { ConfidenceChip, SourceChip, formatKcal } from './bits';
 import type { CachedProduct, FitDb } from '../data/database';
@@ -117,7 +117,7 @@ export function MealEditor({
     };
   }, [db]);
 
-  /** Runs the product lookup for one item (cache → network within budget). */
+  /** Runs the product lookup for one item (cache → network within budget → fallback). */
   const runLookup = useCallback(
     async (item: ItemState) => {
       const name = item.name.trim();
@@ -127,14 +127,23 @@ export function MealEditor({
         const cache = cacheRef.current ?? (await loadProductCache(db));
         cacheRef.current = cache;
         const result = await lookupProduct(db, name, day, Date.now(), cache);
+
+        // If network search failed but we have candidates, let user pick
+        // If no candidates at all, try local fallback
+        let product = result.product;
+        if (!product && result.candidates.length === 0 && result.source !== 'budget') {
+          const fallback = findFallbackProduct(name);
+          if (fallback) product = fallback;
+        }
+
         setItems((prev) =>
           prev.map((it) =>
             it.id === item.id
               ? {
                   ...it,
                   searching: false,
-                  product: result.product ?? it.product,
-                  lookupSource: result.source,
+                  product: product ?? it.product,
+                  lookupSource: product ? (result.source === 'cache' ? 'cache' : product.source === 'local' ? 'local' : 'network') : result.source,
                 }
               : it,
           ),
@@ -204,9 +213,25 @@ export function MealEditor({
       const cache = cacheRef.current ?? (await loadProductCache(db));
       cacheRef.current = cache;
       const result = await lookupProduct(db, query, day, Date.now(), cache);
-      setSearchResults(result.candidates);
-      if (result.candidates.length === 0) {
-        host.showNotice(result.source === 'budget' ? 'Limit zapytań na dziś wyczerpany.' : 'Brak produktów w bazie dla tej frazy.');
+
+      let results = result.candidates;
+
+      // If no results from network, add fallback products
+      if (results.length === 0 && result.source !== 'budget') {
+        const fallback = findFallbackProduct(query);
+        if (fallback) results = [fallback];
+      }
+
+      setSearchResults(results);
+
+      if (results.length === 0) {
+        if (result.source === 'budget') {
+          host.showNotice('Limit zapytań na dziś wyczerpany.');
+        } else if (result.source === 'none') {
+          host.showNotice('Błąd połączenia — spróbuj ponownie lub wpisz wartości ręcznie.');
+        } else {
+          host.showNotice('Nie znaleziono — spróbuj inaczej nazwać lub wpisz ręcznie.');
+        }
       }
     } catch {
       host.showNotice('Wyszukiwanie produktów nie powiodło się.');
@@ -237,7 +262,7 @@ export function MealEditor({
   const validItems = items.filter((it) => it.name.trim().length > 0 && it.grams > 0);
 
   return (
-    <Screen bottomInset>
+    <Screen bottomInset tabBarInset>
       <Header
         title={draft.recognized ? 'Korekta rozpoznania' : draft.id ? 'Edytuj posiłek' : 'Nowy posiłek'}
         subtitle={draft.recognized ? 'zweryfikuj składniki i gramatury' : undefined}
@@ -503,6 +528,9 @@ export function MealEditor({
         {searching ? (
           <View style={styles.searchBusy}>
             <ActivityIndicator color={colors.accentText} />
+            <AppText variant="mono" color={colors.textMuted} style={{ marginTop: space.sm, fontSize: 11, lineHeight: 15 }}>
+              szukam…
+            </AppText>
           </View>
         ) : null}
         {searchResults.map((product) => {
@@ -511,6 +539,7 @@ export function MealEditor({
           const target =
             items.find((it) => it.id === searchTargetId) ??
             items.find((it) => it.name.trim().length > 0 && !it.product);
+          const isLocal = product.source === 'local';
           return (
             <Pressable
               key={product.id}
@@ -529,6 +558,7 @@ export function MealEditor({
                 <AppText variant="mono" color={colors.textMuted} numberOfLines={1} style={{ fontSize: 11, lineHeight: 15, marginTop: 2 }}>
                   {product.brand ? `${product.brand} · ` : ''}
                   {Math.round(product.per100.kcal)} kcal · B:{Math.round(product.per100.protein)} · T:{Math.round(product.per100.fat)} · W:{Math.round(product.per100.carbs)} /100 g
+                  {isLocal ? ' · lokalnie' : ' · OFF'}
                 </AppText>
               </View>
             </Pressable>
@@ -536,7 +566,7 @@ export function MealEditor({
         })}
         {searchResults.length === 0 && !searching && searchQuery.trim().length > 0 ? (
           <AppText variant="caption" color={colors.textMuted} style={{ marginTop: space.md }}>
-            Brak wyników. Spróbuj krótszej frazy albo wpisz wartości ręcznie.
+            Nie znaleziono. Spróbuj inaczej nazwać, skróć frazę albo wpisz wartości ręcznie.
           </AppText>
         ) : null}
       </Sheet>

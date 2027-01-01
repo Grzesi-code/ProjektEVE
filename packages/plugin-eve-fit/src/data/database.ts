@@ -201,7 +201,7 @@ export async function deleteMeal(db: SQLite.SQLiteDatabase, mealID: string): Pro
 
 /* ------------------------------- product cache ------------------------------ */
 
-export type CachedProduct = { product: FoodProduct; fetchedAt: number; hits: number };
+export type CachedProduct = { product: FoodProduct | null; fetchedAt: number; hits: number };
 
 export async function getCachedProduct(db: SQLite.SQLiteDatabase, key: string): Promise<CachedProduct | null> {
   const row = await db.getFirstAsync<{ product_json: string; fetched_at: number; hits: number }>(
@@ -209,16 +209,15 @@ export async function getCachedProduct(db: SQLite.SQLiteDatabase, key: string): 
     key,
   );
   if (!row) return null;
-  const product = parseJson<FoodProduct>(row.product_json);
-  if (!product) return null;
+  const product = row.product_json ? parseJson<FoodProduct>(row.product_json) : null;
   return { product, fetchedAt: row.fetched_at, hits: row.hits };
 }
 
-export async function putCachedProduct(db: SQLite.SQLiteDatabase, key: string, product: FoodProduct, now: number): Promise<void> {
+export async function putCachedProduct(db: SQLite.SQLiteDatabase, key: string, product: FoodProduct | null, now: number): Promise<void> {
   await db.runAsync(
     'INSERT INTO product_cache (key, product_json, fetched_at, hits) VALUES (?, ?, ?, 0) ON CONFLICT(key) DO UPDATE SET product_json = excluded.product_json, fetched_at = excluded.fetched_at',
     key,
-    JSON.stringify(product),
+    product ? JSON.stringify(product) : null,
     now,
   );
 }
@@ -233,8 +232,8 @@ export async function allCachedProducts(db: SQLite.SQLiteDatabase): Promise<Cach
   );
   const out: CachedProduct[] = [];
   for (const row of rows) {
-    const product = parseJson<FoodProduct>(row.product_json);
-    if (product) out.push({ product, fetchedAt: row.fetched_at, hits: row.hits });
+    const product = row.product_json ? parseJson<FoodProduct>(row.product_json) : null;
+    out.push({ product, fetchedAt: row.fetched_at, hits: row.hits });
   }
   return out;
 }

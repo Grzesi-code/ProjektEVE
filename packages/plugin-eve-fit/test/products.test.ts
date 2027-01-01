@@ -73,11 +73,13 @@ describe('pickBestMatch', () => {
     expect(pickBestMatch('masło', [])).toBeNull();
   });
 
-  it('threshold is a strict majority of tokens', () => {
-    expect(MATCH_THRESHOLD).toBeGreaterThan(0.5);
+  it('threshold adapts to query length (multi-word queries are more specific)', () => {
+    // 3+ tokens: 0.45 threshold
     expect(pickBestMatch('ryż jaśminowy długi', [product('ryż jaśminowy')])?.name).toBe('ryż jaśminowy');
-    // A single matching token out of two stays below the threshold.
-    expect(pickBestMatch('ryż jaśminowy', [product('ryż')])).toBeNull();
+    // 2 tokens: 0.5 threshold - "ryż" matches 1 of 2 tokens = 0.5 >= 0.5
+    expect(pickBestMatch('ryż jaśminowy', [product('ryż')])?.name).toBe('ryż');
+    // 1 token: 0.6 threshold (original MATCH_THRESHOLD)
+    expect(pickBestMatch('ryż', [product('ryż')])?.name).toBe('ryż');
   });
 });
 

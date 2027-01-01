@@ -555,7 +555,7 @@ export default function SettingsScreen() {
             title="Klucz NVIDIA NIM"
             subtitle={
               nimHasKey
-                ? `zapisany lokalnie · ${nimModelCount > 0 ? `${nimModelCount} modeli w liście` : 'modele wczytają się po starcie silnika'}`
+                ? `zapisany lokalnie · ${nimModelCount > 0 ? `${nimModelCount} modeli załadowanych w silnik` : 'modele wczytają się po starcie silnika'}`
                 : 'brak klucza · modele NVIDIA nie są widoczne w czacie'
             }
             value={nimHasKey ? ' TAK' : 'brak'}
@@ -567,7 +567,7 @@ export default function SettingsScreen() {
               <ListRow
                 icon={Sparkles}
                 title="Modele NVIDIA"
-                subtitle={`${NIM_MODELS.length} modeli w katalogu · ${nimModelCount} widocznych w silniku`}
+                subtitle={`katalog: ${NIM_MODELS.length} · załadowane w silnik: ${nimModelCount}`}
                 value="Podgląd"
                 onPress={openNimSheet}
               />

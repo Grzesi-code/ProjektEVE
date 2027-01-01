@@ -35,7 +35,19 @@ export function isNewerVersion(a: string, b: string): boolean {
   return false;
 }
 
-/** Asset name pattern of the published APKs: `EVE-<version>-arm64.apk`. */
+/** Asset name pattern of the published APKs: `EVE-<version>-arm64.apk` (preferred) or any generic `*-arm64.apk` / `*.apk` fallback. */
 export function isUpdateApkName(name: string, version: string): boolean {
-  return name === `EVE-${version}-arm64.apk`;
+  const lower = name.toLowerCase();
+  if (!lower.endsWith('.apk')) return false;
+  // Preferred: exact match with version
+  if (name === `EVE-${version}-arm64.apk`) return true;
+  // Fallback: generic arm64 APK (not versioned differently)
+  // Reject names that look like EVE-<other_version>-arm64.apk
+  if (lower.endsWith('-arm64.apk')) {
+    const eveMatch = lower.match(/^eve-([0-9.]+)-arm64\.apk$/);
+    if (eveMatch && eveMatch[1] !== version) return false; // Different version
+    return true;
+  }
+  // Last resort: any APK (will be validated by content-type on download)
+  return true;
 }

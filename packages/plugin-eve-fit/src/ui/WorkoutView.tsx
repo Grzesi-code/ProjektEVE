@@ -129,7 +129,7 @@ export function WorkoutView({
   const ringProgress = rest && rest.totalSec > 0 ? rest.leftSec / rest.totalSec : 0;
 
   return (
-    <Screen bottomInset>
+    <Screen bottomInset tabBarInset>
       <Header
         title={day.name}
         subtitle={`${plan.name} · ${done}/${sets.length} serii`}

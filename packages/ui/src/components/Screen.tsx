@@ -14,6 +14,7 @@ export function Screen({
   padded = true,
   topInset = true,
   bottomInset = false,
+  tabBarInset = false,
   style,
   contentStyle,
   footer,
@@ -23,6 +24,8 @@ export function Screen({
   padded?: boolean;
   topInset?: boolean;
   bottomInset?: boolean;
+  /** Add extra bottom padding for the floating tab bar (height 46 + small gap) */
+  tabBarInset?: boolean;
   style?: StyleProp<ViewStyle>;
   contentStyle?: StyleProp<ViewStyle>;
   /** fixed element pinned to the bottom (outside the scroll view) */
@@ -30,7 +33,10 @@ export function Screen({
 }) {
   const insets = useSafeAreaInsets();
   const paddingTop = topInset ? insets.top : 0;
-  const paddingBottom = bottomInset ? insets.bottom : 0;
+  const systemBottom = bottomInset ? insets.bottom : 0;
+  // Tab bar height (46) + small gap (8) = 54; added on top of system inset
+  const tabBarExtra = tabBarInset ? 54 : 0;
+  const paddingBottom = systemBottom + tabBarExtra;
   const inner = [padded ? { paddingHorizontal: layout.screenPadding } : null, contentStyle];
   return (
     <View style={[styles.root, { paddingTop, paddingBottom }, style]}>

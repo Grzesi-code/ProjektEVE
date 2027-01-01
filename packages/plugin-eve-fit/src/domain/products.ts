@@ -49,7 +49,16 @@ export function matchScore(query: string, productName: string): number {
 }
 
 /** Minimum score for accepting a match; below it the item stays "no data". */
-export const MATCH_THRESHOLD = 0.6;
+export const MATCH_THRESHOLD = 0.55;
+
+/** Returns the effective threshold based on query complexity (multi-word queries are more specific). */
+export function effectiveThreshold(query: string): number {
+  const tokens = normalizeName(query).split(' ').filter(Boolean);
+  // Multi-word queries: lower threshold since they're more specific
+  if (tokens.length >= 3) return 0.45;
+  if (tokens.length === 2) return 0.5;
+  return MATCH_THRESHOLD;
+}
 
 export type ProductCandidate = FoodProduct;
 
@@ -64,7 +73,8 @@ export function pickBestMatch(query: string, candidates: ProductCandidate[]): Fo
       best = candidate;
     }
   }
-  return bestScore >= MATCH_THRESHOLD ? best : null;
+  const threshold = effectiveThreshold(query);
+  return bestScore >= threshold ? best : null;
 }
 
 /** Maps Open Food Facts nutriments (per 100 g) to FitMacros, missing fields → 0. */

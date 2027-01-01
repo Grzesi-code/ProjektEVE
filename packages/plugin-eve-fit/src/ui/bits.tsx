@@ -37,7 +37,7 @@ export function ConfidenceChip({ confidence }: { confidence: FitConfidence }) {
 }
 
 /** Source label for the numbers behind a meal item (database vs manual vs none). */
-export function SourceChip({ source }: { source: 'openfoodfacts' | 'usda' | 'manual' | 'none' | 'cache' }) {
+export function SourceChip({ source }: { source: 'openfoodfacts' | 'usda' | 'manual' | 'none' | 'cache' | 'local' }) {
   const label =
     source === 'openfoodfacts'
       ? 'Open Food Facts'
@@ -47,7 +47,9 @@ export function SourceChip({ source }: { source: 'openfoodfacts' | 'usda' | 'man
           ? 'wpis ręczny'
           : source === 'cache'
             ? 'Open Food Facts (cache)'
-            : 'brak danych';
+            : source === 'local'
+              ? 'baza lokalna'
+              : 'brak danych';
   const color = source === 'none' ? colors.textFaint : colors.textMuted;
   return (
     <View style={styles.chip}>

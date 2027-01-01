@@ -14,7 +14,7 @@ export function PlansView({
   onOpenPlan: (plan: TrainingPlan) => void;
 }) {
   return (
-    <Screen bottomInset>
+    <Screen bottomInset tabBarInset>
       <Header title="Plany treningowe" left={<BackButton onPress={onBack} />} />
       <FlatList
         data={plans}

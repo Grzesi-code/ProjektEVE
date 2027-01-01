@@ -42,8 +42,19 @@ describe('update assets', () => {
   });
 
   it('matches the published APK naming', () => {
+    // Exact match with version (preferred)
     expect(isUpdateApkName('EVE-0.6.7-arm64.apk', '0.6.7')).toBe(true);
+    // Non-APK files rejected
     expect(isUpdateApkName('EVE-0.6.7-brand.zip', '0.6.7')).toBe(false);
+    // Different version rejected (exact match required for preferred pattern)
     expect(isUpdateApkName('EVE-0.6.8-arm64.apk', '0.6.7')).toBe(false);
+    // Fallback: any arm64 APK accepted
+    expect(isUpdateApkName('app-release-arm64.apk', '0.6.7')).toBe(true);
+    expect(isUpdateApkName('myapp-arm64.apk', '0.6.7')).toBe(true);
+    // Last resort: any .apk accepted
+    expect(isUpdateApkName('app-release.apk', '0.6.7')).toBe(true);
+    expect(isUpdateApkName('EVE-0.6.7.apk', '0.6.7')).toBe(true);
+    // Non-APK rejected
+    expect(isUpdateApkName('EVE-0.6.7.aab', '0.6.7')).toBe(false);
   });
 });

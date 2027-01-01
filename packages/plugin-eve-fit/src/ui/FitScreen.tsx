@@ -265,7 +265,7 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
   const range = totals && totals.kcal > 0 ? kcalRange(totals.kcal, 'medium') : null;
 
   return (
-    <Screen bottomInset>
+    <Screen bottomInset tabBarInset>
       <Header
         title="Fit"
         subtitle={new Date().toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' })}
@@ -416,7 +416,7 @@ function PlanDetailView({
   onTrain: (plan: TrainingPlan, day: TrainingDay) => void;
 }) {
   return (
-    <Screen bottomInset>
+    <Screen bottomInset tabBarInset>
       <Header title={plan.name} subtitle={plan.description} left={<BackButton onPress={onBack} />} />
       <FlatList
         data={plan.days}

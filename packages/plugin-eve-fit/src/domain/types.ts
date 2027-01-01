@@ -14,7 +14,7 @@ export type FitMacros = {
 export const ZERO_MACROS: FitMacros = { kcal: 0, protein: 0, fat: 0, carbs: 0 };
 
 /** Where a product's numbers come from. Values are never invented by the model. */
-export type ProductSource = 'openfoodfacts' | 'usda' | 'manual';
+export type ProductSource = 'openfoodfacts' | 'usda' | 'manual' | 'local' | 'cache';
 
 /** A product from a nutrition database (or a manual entry). */
 export type FoodProduct = {
