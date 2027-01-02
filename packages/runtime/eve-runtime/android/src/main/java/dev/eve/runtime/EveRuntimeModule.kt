@@ -365,19 +365,48 @@ class EveRuntimeModule : Module() {
       EveNotifier.postNow(context(), category, title, body, deepLink.ifEmpty { null })
     }
 
-    /** Adds or replaces one pending reminder (epoch milliseconds). */
-    Function("scheduleReminder") { id: String, title: String, body: String, atMillis: Double, deepLink: String ->
-      if (id.isBlank() || !atMillis.isFinite() || title.isBlank()) return@Function false
-      EveNotifier.upsertReminder(
-        context(),
-        EveNotifier.ReminderRecord(
-          id = id,
-          title = title,
-          body = body,
-          at = Math.round(atMillis),
-          deepLink = deepLink.ifEmpty { null },
-        ),
-      )
+    /** Adds or replaces one pending reminder from its JSON record (category, actions, payload). */
+    Function("scheduleReminder") { json: String ->
+      try {
+        val o = JSONObject(json)
+        val id = o.optString("id", "")
+        val title = o.optString("title", "")
+        val atMillis = o.optDouble("at", Double.NaN)
+        if (id.isBlank() || !atMillis.isFinite() || title.isBlank()) return@Function false
+        val actions = ArrayList<EveNotifier.ReminderAction>()
+        val rawActions = o.optJSONArray("actions")
+        if (rawActions != null) {
+          for (i in 0 until rawActions.length()) {
+            val a = rawActions.optJSONObject(i) ?: continue
+            val action = a.optString("action", "")
+            val label = a.optString("label", "")
+            if (action.isEmpty() || label.isEmpty()) continue
+            val kind = a.optString("kind", "custom").let {
+              if (it == "snooze" || it == "water" || it == "custom") it else "custom"
+            }
+            actions.add(EveNotifier.ReminderAction(action, label, kind))
+          }
+        }
+        val category = o.optString("category", "reminder").let {
+          if (it == "coach" || it == "reminder") it else "reminder"
+        }
+        EveNotifier.upsertReminder(
+          context(),
+          EveNotifier.ReminderRecord(
+            id = id,
+            title = title,
+            body = o.optString("body", ""),
+            at = Math.round(atMillis),
+            deepLink = o.optString("deepLink", "").ifEmpty { null },
+            category = category,
+            payload = o.optString("payload", "").ifEmpty { null },
+            actions = actions,
+            snoozeMinutes = o.optInt("snoozeMinutes", 15).coerceIn(1, 180),
+          ),
+        )
+      } catch (_: Throwable) {
+        false
+      }
     }
 
     /** Cancels one pending reminder by id. */
@@ -428,8 +457,20 @@ class EveRuntimeModule : Module() {
     /** Stores the widget payload (JSON from JS) and rebuilds every EVE widget instance. */
     Function("updateWidget") { json: String -> EveWidget.save(context(), json) }
 
+    /** Shows or clears the ongoing daily progress notification (`null` clears it). */
+    Function("updateProgressNotification") { json: String ->
+      try {
+        EveNotifier.updateProgress(context(), json)
+      } catch (_: Throwable) {
+        false
+      }
+    }
+
     /** Stores the EVE Fit dashboard snapshot (`null` clears it) and rebuilds its instances. */
     Function("updateFitWidget") { json: String -> EveFitWidget.save(context(), json) }
+
+    /** Stores the EVE Coach widget snapshot (`null` clears it) and rebuilds its instances. */
+    Function("updateCoachWidget") { json: String -> EveCoachWidget.save(context(), json) }
 
     /** Returns queued widget button actions (JSON array) and clears the queue. */
     Function("takeWidgetActions") { EveFitWidget.takeActions(context()) }

@@ -5,8 +5,8 @@
  * The plugin owns no router routes — everything lives inside this one screen
  * (a small internal stack), so the host only mounts a single component.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, AppState, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ActivityIndicator, AppState, BackHandler, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import {
   CalendarDays,
@@ -33,6 +33,7 @@ import {
   Screen,
   SectionLabel,
   Sheet,
+  SwipeBackView,
   colors,
   haptic,
   radius,
@@ -71,8 +72,20 @@ import {
 } from '../domain/mealPlan';
 import type { FitGoals, Meal, TrainingDay, TrainingPlan, WorkoutSession } from '../domain/types';
 import {
+  buildCoachWeeklyReview,
+  coachMealToMeal,
+  markCoachMealDone,
+  nextCoachMeal,
+  suggestAdaptiveGoals,
+  type AdaptiveGoalSuggestion,
+  type CoachCheckIn,
+  type CoachPlan,
+  type CoachWeeklyReview,
+} from '../domain/coach';
+import {
   deleteMeal,
   getBodyProfile,
+  getCoachPlan,
   getGoals,
   getMealPlan,
   getSetting,
@@ -81,6 +94,7 @@ import {
   listPlans,
   listWorkouts,
   saveBodyProfile,
+  saveCoachPlan,
   saveMeal,
   saveMealPlan,
   saveWeightLog,
@@ -91,6 +105,8 @@ import {
 import { deletePhotoFile, MEAL_PHOTO_PICKER_OPTIONS, saveKeptPhoto } from '../data/photos';
 import { MEAL_RECIPES } from '../data/mealRecipes';
 import { syncMealSchedule } from '../data/mealSchedule';
+import { coachPlanForDay, generateCoachPlan } from '../data/coach';
+import { syncCoachSchedule } from '../data/coachSchedule';
 import { addWaterMl, applyWidgetActions, readWaterMl, syncFitDashboard } from '../data/fitWidget';
 import { ConfidenceChip, SourceChip, formatKcal, MacroBar, ProgressBar } from './bits';
 import { MealEditor, type MealDraft } from './MealEditor';
@@ -102,6 +118,7 @@ import { MealPlanWizard } from './MealPlanWizard';
 import { MealPlanView } from './MealPlanView';
 import { MealSuggestionsSheet } from './MealSuggestionsSheet';
 import { BodyView } from './BodyView';
+import { CoachView } from './CoachView';
 
 type FitView =
   | { kind: 'home' }
@@ -112,6 +129,7 @@ type FitView =
   | { kind: 'history' }
   | { kind: 'mealWizard'; initial: MealSurveyAnswers | null }
   | { kind: 'mealPlan' }
+  | { kind: 'coach' }
   | { kind: 'body' };
 
 export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
@@ -128,13 +146,32 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
   const [bodyProfile, setBodyProfile] = useState<BodyProfile | null>(null);
   const [weightLog, setWeightLog] = useState<WeightEntry[]>([]);
   const [waterMl, setWaterMl] = useState(0);
+  const [coachPlan, setCoachPlanState] = useState<CoachPlan | null>(null);
+  const [coachBusy, setCoachBusy] = useState(false);
 
   const view = stack[stack.length - 1]!;
   const push = useCallback((next: FitView) => setStack((prev) => [...prev, next]), []);
   const back = useCallback(() => setStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev)), []);
 
+  // Hardware/system back steps through the internal stack instead of leaving the tab.
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (stack.length > 1) {
+        back();
+        return true;
+      }
+      return false;
+    });
+    return () => subscription.remove();
+  }, [back, stack.length]);
+
+  const pushed = useCallback(
+    (node: ReactNode) => <SwipeBackView onBack={back}>{node}</SwipeBackView>,
+    [back],
+  );
+
   const reload = useCallback(async () => {
-    const [mealRows, goalRows, planRows, workoutRows, mealPlanRow, bodyRow, weightRows, water] =
+    const [mealRows, goalRows, planRows, workoutRows, mealPlanRow, bodyRow, weightRows, water, coachRow] =
       await Promise.all([
         listMeals(db, day),
         getGoals(db),
@@ -144,6 +181,7 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
         getBodyProfile(db),
         getWeightLog(db),
         readWaterMl(db, day),
+        getCoachPlan(db),
       ]);
     setMeals(mealRows);
     setGoalsState(goalRows);
@@ -153,21 +191,26 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
     setBodyProfile(bodyRow);
     setWeightLog(weightRows);
     setWaterMl(water);
+    setCoachPlanState(coachRow);
   }, [db, day]);
 
   useEffect(() => {
     void reload();
   }, [reload]);
 
-  /** Applies widget quick actions (water) and reloads when something was queued. */
+  /** Applies widget/notification quick actions (water, coach meal) and refreshes state. */
   const drainWidgetActions = useCallback(async () => {
     try {
       const applied = await applyWidgetActions(host, db);
-      if (applied > 0) await reload();
+      if (applied > 0) {
+        const nextPlan = await getCoachPlan(db);
+        await syncCoachSchedule(host, db, nextPlan, Date.now(), mealPlan);
+        await reload();
+      }
     } catch {
       // widget actions are best effort
     }
-  }, [db, host, reload]);
+  }, [db, host, mealPlan, reload]);
 
   useEffect(() => {
     void drainWidgetActions();
@@ -193,8 +236,8 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
   // Keep the EVE Fit dashboard widget in sync with the current day.
   useEffect(() => {
     if (goals === null) return;
-    void syncFitDashboard(host, db, mealPlan).catch(() => {});
-  }, [bodyProfile, db, goals, host, mealPlan, meals, waterMl, weightLog]);
+    void syncFitDashboard(host, db, mealPlan, Date.now(), coachPlan).catch(() => {});
+  }, [bodyProfile, coachPlan, db, goals, host, mealPlan, meals, waterMl, weightLog]);
 
   const balance = useMemo(
     () => (goals ? dayBalance(day, meals, goals) : null),
@@ -317,6 +360,7 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
           plan: activePlan,
           history,
           mealPlan,
+          coachPlan: coachPlanForDay(coachPlan, day),
           bodyProfile,
           weightLog,
         }),
@@ -327,7 +371,7 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
     } finally {
       setBusy(null);
     }
-  }, [bodyProfile, db, day, goals, history, host, mealPlan, meals, plans, weightLog]);
+  }, [bodyProfile, coachPlan, db, day, goals, history, host, mealPlan, meals, plans, weightLog]);
 
   /** Wizard finish: AI plan when the local engine answers with valid JSON, otherwise local plan. */
   const generatePlan = useCallback(
@@ -413,6 +457,91 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
     [day, db, host, reload],
   );
 
+  const generateCoach = useCallback(
+    async (checkIn: CoachCheckIn) => {
+      setCoachBusy(true);
+      try {
+        const now = Date.now();
+        const { plan: next, notice } = await generateCoachPlan(host, db, checkIn, now);
+        if (next.remindersEnabled && next.reminders.length > 0) host.notifications.requestPermission();
+        setCoachPlanState(next);
+        await syncCoachSchedule(host, db, next, now, mealPlan);
+        await reload();
+        host.showNotice(notice);
+      } catch {
+        host.showNotice('Nie udało się ułożyć planu dnia.');
+      } finally {
+        setCoachBusy(false);
+      }
+    },
+    [db, host, mealPlan, reload],
+  );
+
+  const logCoachMeal = useCallback(
+    async (mealId: string) => {
+      const active = coachPlanForDay(coachPlan, day);
+      if (!active) return;
+      const meal = active.meals.find((item) => item.id === mealId);
+      if (!meal || meal.done) return;
+      try {
+        const now = Date.now();
+        await saveMeal(db, coachMealToMeal(meal, day, now));
+        const next = markCoachMealDone(active, mealId);
+        await saveCoachPlan(db, next);
+        setCoachPlanState(next);
+        await reload();
+        await syncCoachSchedule(host, db, next, now, mealPlan);
+        host.showNotice(`Dodano do dziennika: ${meal.title}.`);
+      } catch {
+        host.showNotice('Nie udało się dodać posiłku do dziennika.');
+      }
+    },
+    [coachPlan, day, db, host, mealPlan, reload],
+  );
+
+  const startCoachTraining = useCallback(
+    (planId: string, dayId: string) => {
+      const plan = plans.find((item) => item.id === planId);
+      const trainingDay = plan?.days.find((item) => item.id === dayId);
+      if (!plan || !trainingDay) {
+        host.showNotice('Nie znaleziono treningu w bibliotece — przelicz plan.');
+        return;
+      }
+      push({ kind: 'workout', plan, day: trainingDay });
+    },
+    [host, plans, push],
+  );
+
+  const applyAdaptiveGoals = useCallback(
+    async (nextGoals: FitGoals) => {
+      try {
+        await setGoals(db, nextGoals);
+        await reload();
+        const now = Date.now();
+        const active = coachPlanForDay(coachPlan, day);
+        if (active) await syncCoachSchedule(host, db, active, now, mealPlan);
+        host.showNotice('Cel dzienny zaktualizowany na podstawie trendu masy.');
+      } catch {
+        host.showNotice('Nie udało się zapisać nowego celu.');
+      }
+    },
+    [coachPlan, day, db, host, mealPlan, reload],
+  );
+
+  const toggleCoachReminders = useCallback(
+    async (enabled: boolean) => {
+      const active = coachPlanForDay(coachPlan, day);
+      if (!active) return;
+      if (enabled) host.notifications.requestPermission();
+      const next = { ...active, remindersEnabled: enabled };
+      setCoachPlanState(next);
+      await saveCoachPlan(db, next);
+      await syncCoachSchedule(host, db, next, Date.now(), mealPlan);
+      host.showNotice(enabled ? 'Przypomnienia trenera włączone.' : 'Przypomnienia trenera wyłączone.');
+    },
+    [coachPlan, day, db, host, mealPlan],
+  );
+
   const addRecipeToDiary = useCallback(
     async (recipe: PlanRecipe) => {
       const now = Date.now();
@@ -474,8 +603,39 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
 
   /* --------------------------------- views --------------------------------- */
 
+  const weeklyReview: CoachWeeklyReview = useMemo(
+    () => buildCoachWeeklyReview(history, weightLog, Date.now()),
+    [history, weightLog],
+  );
+  const adaptiveSuggestion: AdaptiveGoalSuggestion | null = useMemo(
+    () => (goals ? suggestAdaptiveGoals(goals, bodyProfile, weightLog, Date.now()) : null),
+    [bodyProfile, goals, weightLog],
+  );
+
+  if (view.kind === 'coach') {
+    if (!goals) return null;
+    return pushed(
+      <CoachView
+        plan={coachPlan}
+        goals={goals}
+        plans={plans}
+        day={day}
+        waterMl={waterMl}
+        busy={coachBusy}
+        review={weeklyReview}
+        adaptive={adaptiveSuggestion}
+        onApplyAdaptive={(nextGoals) => void applyAdaptiveGoals(nextGoals)}
+        onBack={back}
+        onGenerate={(checkIn) => void generateCoach(checkIn)}
+        onLogMeal={(mealId) => void logCoachMeal(mealId)}
+        onStartTraining={startCoachTraining}
+        onToggleReminders={(enabled) => void toggleCoachReminders(enabled)}
+        onAddWater={(amount) => void addWater(amount)}
+      />,
+    );
+  }
   if (view.kind === 'editor') {
-    return (
+    return pushed(
       <MealEditor
         host={host}
         db={db}
@@ -484,23 +644,23 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
         onCancel={back}
         onSave={(draft, keepPhoto) => void saveDraft(draft, keepPhoto)}
         onDelete={view.draft.id ? () => void removeMeal(view.draft.id!, view.draft.photoUri) : undefined}
-      />
+      />,
     );
   }
   if (view.kind === 'plans') {
-    return <PlansView plans={plans} onBack={back} onOpenPlan={(plan) => push({ kind: 'plan', plan })} />;
+    return pushed(<PlansView plans={plans} onBack={back} onOpenPlan={(plan) => push({ kind: 'plan', plan })} />);
   }
   if (view.kind === 'plan') {
-    return (
+    return pushed(
       <PlanDetailView
         plan={view.plan}
         onBack={back}
         onTrain={(plan, day) => push({ kind: 'workout', plan, day })}
-      />
+      />,
     );
   }
   if (view.kind === 'workout') {
-    return (
+    return pushed(
       <WorkoutView
         host={host}
         db={db}
@@ -513,31 +673,31 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
           await reload();
           host.showNotice('Trening zapisany w historii.');
         }}
-      />
+      />,
     );
   }
   if (view.kind === 'history') {
-    return <HistoryView history={history} plans={plans} onBack={back} />;
+    return pushed(<HistoryView history={history} plans={plans} onBack={back} />);
   }
   if (view.kind === 'mealWizard') {
-    return <MealPlanWizard initial={view.initial} onCancel={back} onGenerate={generatePlan} />;
+    return pushed(<MealPlanWizard initial={view.initial} onCancel={back} onGenerate={generatePlan} />);
   }
   if (view.kind === 'body') {
-    return (
+    return pushed(
       <BodyView
         profile={bodyProfile}
         weightLog={weightLog}
         todayKey={day}
         onBack={back}
         onSave={saveBodyProfileAndGoals}
-      />
+      />,
     );
   }
   if (view.kind === 'mealPlan') {
     if (!mealPlan || !goals) {
-      return <MealPlanWizard initial={null} onCancel={back} onGenerate={generatePlan} />;
+      return pushed(<MealPlanWizard initial={null} onCancel={back} onGenerate={generatePlan} />);
     }
-    return (
+    return pushed(
       <MealPlanView
         plan={mealPlan}
         goals={goals}
@@ -548,7 +708,7 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
         onSwap={(weekday, index, recipe) => void swapMeal(weekday, index, recipe)}
         onToggleReminders={(enabled) => void toggleMealReminders(enabled)}
         onLogMeal={(meal) => void logPlannedMeal(meal)}
-      />
+      />,
     );
   }
 
@@ -562,7 +722,9 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
   const todayWeekday = weekdayIndexFromDayKey(day);
   const todayPlanned = mealPlan?.days.find((entry) => entry.weekday === todayWeekday) ?? null;
   const bodyCalc = bodyProfile ? calculateBody(bodyProfile) : null;
-  const waterGoalMl = bodyCalc?.waterMl ?? 2000;
+  const activeCoach = coachPlanForDay(coachPlan, day);
+  const nextCoach = activeCoach ? nextCoachMeal(activeCoach, Date.now()) : null;
+  const waterGoalMl = activeCoach ? activeCoach.hydrationMl : (bodyCalc?.waterMl ?? 2000);
   const formatWater = (ml: number) => `${(ml / 1000).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} l`;
 
   return (
@@ -603,6 +765,36 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
         }
         ListHeaderComponent={
           <View>
+            <Card
+              tone={activeCoach ? undefined : 'accent'}
+              style={styles.planCard}
+              onPress={() => push({ kind: 'coach' })}
+              accessibilityLabel="Otwórz trenera EVE"
+            >
+              <View style={styles.planHead}>
+                <View style={styles.mealIcon}>
+                  <Sparkles size={18} color={colors.accentText} strokeWidth={1.9} />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <AppText variant="label" color={activeCoach ? colors.textFaint : colors.accentText} uppercase>
+                    Trener EVE
+                  </AppText>
+                  <AppText variant="callout" weight="medium" numberOfLines={1} style={{ marginTop: 2 }}>
+                    {activeCoach ? activeCoach.focus : 'Ułóż plan całego dnia z AI'}
+                  </AppText>
+                  <AppText variant="caption" color={colors.textMuted} style={{ marginTop: 2 }} numberOfLines={1}>
+                    {activeCoach
+                      ? nextCoach
+                        ? `${nextCoach.time} · ${SLOT_LABELS[nextCoach.slot]}: ${nextCoach.title}`
+                        : activeCoach.training.kind === 'plan'
+                          ? `${activeCoach.training.time ?? ''} · ${activeCoach.training.title}`.trim()
+                          : activeCoach.training.activity
+                      : 'posiłki, trening, woda i przypomnienia w jednym planie'}
+                  </AppText>
+                </View>
+                <ChevronRight size={18} color={activeCoach ? colors.textFaint : colors.accentText} strokeWidth={2} />
+              </View>
+            </Card>
             {balance && goals ? (
               <Card style={styles.balanceCard}>
                 <View style={styles.balanceHead}>
@@ -739,6 +931,13 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
         <Pill label="Co zjeść?" icon={Sparkles} onPress={() => setSuggestionsOpen(true)} style={styles.action} />
       </View>
       <Card padded={false} style={styles.menu}>
+        <ListRow
+          title="Trener EVE"
+          subtitle="plan dnia: posiłki, trening, woda i przypomnienia"
+          icon={Sparkles}
+          onPress={() => push({ kind: 'coach' })}
+        />
+        <Divider />
         <ListRow
           title="Profil ciała i kalkulator"
           subtitle="BMI, BMR, TDEE, cel kalorii, historia ważenia"

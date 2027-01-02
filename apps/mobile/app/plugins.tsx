@@ -88,7 +88,14 @@ export default function PluginsScreen() {
   );
 
   return (
-    <Screen bottomInset tabBarInset>
+    <Screen
+      bottomInset
+      tabBarInset
+      onSwipeBack={() => {
+        if (router.canGoBack()) router.back();
+        else router.replace('/settings');
+      }}
+    >
       <Header title="Wtyczki" subtitle="opcjonalne moduły EVE" left={<BackButton onPress={() => router.back()} />} />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <AppText variant="callout" color={colors.textMuted} style={styles.intro}>

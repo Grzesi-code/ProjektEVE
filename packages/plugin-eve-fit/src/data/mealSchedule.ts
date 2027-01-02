@@ -9,8 +9,10 @@
  * 7-day window and re-arms alarms after a reboot.
  */
 import type { PluginHost } from '@eve/plugin-sdk';
+import { buildCoachWidgetRows } from '../domain/coach';
 import { buildMealWidgetRows, upcomingMealOccurrences, type MealPlan } from '../domain/mealPlan';
-import { deleteSetting, getSetting, setSetting, type FitDb } from './database';
+import { dayKey } from '../domain/nutrition';
+import { deleteSetting, getCoachPlan, getSetting, setSetting, type FitDb } from './database';
 import { syncFitDashboard } from './fitWidget';
 
 const REMINDER_IDS_KEY = 'mealReminderIds';
@@ -40,10 +42,17 @@ async function cancelStored(host: PluginHost, db: FitDb): Promise<boolean> {
   return active || previous.length > 0;
 }
 
+/** Cancels only the meal-plan reminders stored in settings (used by the coach schedule). */
+export async function cancelMealReminders(host: PluginHost, db: FitDb): Promise<void> {
+  await cancelStored(host, db);
+}
+
 /**
  * Cancels the previously scheduled meal reminders and (when the plan has
  * reminders enabled and notifications are on) schedules the next 7 days.
- * Always refreshes the widget rows (next two planned meals).
+ * Always refreshes the widget rows (next two planned meals). When an active
+ * EVE Coach plan exists for today, the coach owns the widget rows and
+ * reminders, so the meal plan does not schedule its own.
  */
 export async function syncMealSchedule(
   host: PluginHost,
@@ -53,14 +62,22 @@ export async function syncMealSchedule(
 ): Promise<void> {
   await cancelStored(host, db);
 
+  const storedCoach = await getCoachPlan(db);
+  const coach = storedCoach && storedCoach.day === dayKey(new Date(now)) ? storedCoach : null;
+  if (coach) {
+    host.widget.setRows(buildCoachWidgetRows(coach, now, 2));
+    await syncFitDashboard(host, db, plan, now, coach);
+    return;
+  }
+
   if (!plan) {
     host.widget.setRows([]);
-    await syncFitDashboard(host, db, null, now);
+    await syncFitDashboard(host, db, null, now, null);
     return;
   }
 
   host.widget.setRows(buildMealWidgetRows(plan, now, 2));
-  await syncFitDashboard(host, db, plan, now);
+  await syncFitDashboard(host, db, plan, now, null);
 
   if (!plan.remindersEnabled) return;
 

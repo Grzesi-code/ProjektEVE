@@ -10,7 +10,18 @@ vi.mock('expo-modules-core', () => ({
   },
 }));
 
-import { authHeader, getRuntimeInfo, startEngine, toEngineInfo, type EngineSnapshot } from '../src';
+import {
+  authHeader,
+  getRuntimeInfo,
+  notifyNow,
+  scheduleReminder,
+  startEngine,
+  takeWidgetActions,
+  toEngineInfo,
+  updateCoachWidget,
+  updateProgressNotification,
+  type EngineSnapshot,
+} from '../src';
 
 afterEach(() => {
   nativeState.module = null;
@@ -52,6 +63,46 @@ describe('runtime helpers', () => {
     expect(info.port).toBe(4097);
     expect(info.password).toBe('');
     expect(info.baseUrl).toBe('http://127.0.0.1:4097');
+  });
+
+  it('bridges notifications, coach widget and widget actions through JSON', () => {
+    const native = {
+      notifyNow: vi.fn((..._args: unknown[]) => true),
+      scheduleReminder: vi.fn((..._args: unknown[]) => true),
+      updateCoachWidget: vi.fn((..._args: unknown[]) => true),
+      updateProgressNotification: vi.fn((..._args: unknown[]) => true),
+      takeWidgetActions: vi.fn(() =>
+        JSON.stringify([{ type: 'coach-meal-done', payload: 'm1', reminderId: 'r1', at: 123 }]),
+      ),
+    };
+    nativeState.module = native;
+    expect(notifyNow('coach', 'Trener', 'Zaplanowany posiłek', 'eve://fit')).toBe(true);
+    expect(native.notifyNow).toHaveBeenCalledWith('coach', 'Trener', 'Zaplanowany posiłek', 'eve://fit');
+    expect(
+      scheduleReminder({
+        id: 'r1',
+        title: 'Woda',
+        body: 'Wypij szklankę',
+        at: 999,
+        category: 'coach',
+        actions: [{ action: 'water', label: '+250 ml', kind: 'water' }],
+        payload: 'm1',
+        snoozeMinutes: 15,
+      }),
+    ).toBe(true);
+    const record = JSON.parse(native.scheduleReminder.mock.calls[0]![0] as string);
+    expect(record).toMatchObject({ id: 'r1', category: 'coach', payload: 'm1', snoozeMinutes: 15 });
+    expect(record.actions[0]).toEqual({ action: 'water', label: '+250 ml', kind: 'water' });
+    expect(updateCoachWidget({ day: '2027-01-04', focus: 'Plan', waterMl: 300, waterGoalMl: 2000, nextMealId: 'm1' })).toBe(true);
+    expect(JSON.parse(native.updateCoachWidget.mock.calls[0]![0] as string).nextMealId).toBe('m1');
+    expect(updateCoachWidget(null)).toBe(true);
+    expect(native.updateCoachWidget).toHaveBeenLastCalledWith('null');
+    expect(updateProgressNotification({ title: 'Postęp', body: 'zostało 500 kcal', kcalEaten: 1000, kcalGoal: 1500 })).toBe(true);
+    expect(updateProgressNotification(null)).toBe(true);
+    expect(native.updateProgressNotification).toHaveBeenLastCalledWith('null');
+    expect(takeWidgetActions()).toEqual([
+      { type: 'coach-meal-done', amount: undefined, reminderId: 'r1', payload: 'm1', at: 123 },
+    ]);
   });
 
   it('waits for an engine that is already starting instead of killing it', async () => {

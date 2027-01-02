@@ -4,4 +4,6 @@
   <string name="eve_widget_description">Nadchodzące przypomnienia i posiłki z planu</string>
   <string name="eve_fit_widget_label">EVE Fit — dziennik dnia</string>
   <string name="eve_fit_widget_description">Kalorie, makro, woda, masa i następny posiłek z szybkimi akcjami</string>
+  <string name="eve_coach_widget_label">EVE Coach - plan dnia</string>
+  <string name="eve_coach_widget_description">Plan trenera, następne działanie, woda i szybkie odhaczenie posiłku</string>
 </resources>

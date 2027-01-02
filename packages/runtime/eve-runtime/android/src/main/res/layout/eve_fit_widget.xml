@@ -303,6 +303,18 @@
       android:textColor="#A1A1AA"
       android:textSize="10sp" />
 
+  <TextView
+      android:id="@+id/fit_coach"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="4dp"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:text=""
+      android:textColor="#6B6B73"
+      android:textSize="9sp"
+      android:visibility="gone" />
+
   <FrameLayout
       android:layout_width="match_parent"
       android:layout_height="0dp"
@@ -330,6 +342,7 @@
         android:textStyle="bold" />
 
     <TextView
+        android:id="@+id/fit_open_coach"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginLeft="5dp"
@@ -338,7 +351,7 @@
         android:gravity="center"
         android:paddingTop="7dp"
         android:paddingBottom="7dp"
-        android:text="EVE Fit"
+        android:text="Trener EVE"
         android:textColor="#FFFFFF"
         android:textSize="11sp"
         android:textStyle="bold" />

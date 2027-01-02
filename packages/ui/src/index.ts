@@ -10,5 +10,6 @@ export * from './components/Toggle';
 export * from './components/DotMatrix';
 export * from './components/Sheet';
 export * from './components/Screen';
+export * from './components/SwipeBack';
 export * from './components/Markdown';
 export * from './components/EveCard';

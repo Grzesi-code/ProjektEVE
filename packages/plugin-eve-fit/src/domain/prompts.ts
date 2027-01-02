@@ -30,6 +30,7 @@ import {
   type MealSurveyAnswers,
   type PlanRecipe,
 } from './mealPlan';
+import type { CoachPlan } from './coach';
 import type { FitGoals, Meal, TrainingPlan, WorkoutSession } from './types';
 
 /** Session instruction key for the Fit persona (synced via host.ai.syncChatInstructions). */
@@ -160,6 +161,7 @@ export type FitContextInput = {
   plan?: TrainingPlan | null;
   history?: WorkoutSession[];
   mealPlan?: MealPlan | null;
+  coachPlan?: CoachPlan | null;
   bodyProfile?: BodyProfile | null;
   weightLog?: WeightEntry[];
 };
@@ -218,6 +220,29 @@ export function buildFitContext(input: FitContextInput): string {
           `- ${meal.time} ${SLOT_LABELS[meal.slot]}: ${meal.title} (${macros.kcal} kcal, B:${macros.protein} g, T:${macros.fat} g, W:${macros.carbs} g)`,
         );
       }
+    }
+  }
+  if (input.coachPlan && input.coachPlan.day === input.day) {
+    const coach = input.coachPlan;
+    lines.push(`Plan trenera EVE na dziś (${coach.source === 'ai' ? 'AI' : 'lokalny'}): ${coach.focus}.`);
+    if (coach.rationale.trim().length > 0) lines.push(`Uzasadnienie planu: ${coach.rationale}`);
+    lines.push(`Nawodnienie z planu: ${coach.hydrationMl} ml.`);
+    if (coach.meals.length > 0) {
+      lines.push('Posiłki z planu trenera:');
+      for (const meal of coach.meals) {
+        const macros = roundMacros(meal.macros);
+        lines.push(
+          `- ${meal.time} ${SLOT_LABELS[meal.slot]}: ${meal.title}${meal.done ? ' (zjedzone)' : ''} (${macros.kcal} kcal, B:${macros.protein} g, T:${macros.fat} g, W:${macros.carbs} g)`,
+        );
+      }
+    }
+    if (coach.training.kind === 'plan') {
+      lines.push(`Trening z planu: ${coach.training.time} ${coach.training.title}.`);
+    } else {
+      lines.push(`Aktywność z planu: ${coach.training.activity}${coach.training.time ? ` (${coach.training.time})` : ''}.`);
+    }
+    if (coach.reminders.length > 0) {
+      lines.push(`Przypomnienia z planu: ${coach.reminders.map((reminder) => `${reminder.time} ${reminder.title}`).join('; ')}.`);
     }
   }
   if (input.bodyProfile) {

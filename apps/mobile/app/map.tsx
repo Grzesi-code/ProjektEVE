@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import * as Location from 'expo-location';
 import { ArrowLeft, LocateFixed, MapPin, Trash2 } from 'lucide-react-native';
-import { AppText, Card, Chip, CircleButton, colors, haptic, Pill, radius, space } from '@eve/ui';
+import { AppText, Card, Chip, CircleButton, colors, haptic, Pill, radius, space, SwipeBackView } from '@eve/ui';
 import {
   buildMapHtml,
   formatCoords,
@@ -212,7 +212,7 @@ export default function MapScreen() {
   }, [router]);
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 4 }]}>
+    <SwipeBackView style={[styles.root, { paddingTop: insets.top + 4 }]} onBack={goBack}>
       <View style={styles.header}>
         <CircleButton icon={ArrowLeft} accessibilityLabel="Wróć" variant="ghost" onPress={goBack} />
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -370,7 +370,7 @@ export default function MapScreen() {
           </View>
         )}
       </View>
-    </View>
+    </SwipeBackView>
   );
 }
 

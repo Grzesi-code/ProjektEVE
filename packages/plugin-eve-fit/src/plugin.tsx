@@ -17,6 +17,8 @@ import {
 import { builtInPlans } from './data/seedPlans';
 import { deleteAllPhotos } from './data/photos';
 import { clearMealSchedule, syncMealSchedule } from './data/mealSchedule';
+import { clearCoachSchedule, syncCoachSchedule } from './data/coachSchedule';
+import { rolloverCoachPlan } from './data/coach';
 import { applyWidgetActions } from './data/fitWidget';
 import { FitScreen } from './ui/FitScreen';
 
@@ -38,8 +40,11 @@ export function createEveFitPlugin(): EvePlugin {
       // Drain widget quick actions (water) first, then extend the reminder window
       // and refresh both widgets with the saved meal plan.
       try {
+        const now = Date.now();
         await applyWidgetActions(host, db);
-        await syncMealSchedule(host, db, await getMealPlan(db));
+        const coach = await rolloverCoachPlan(db, now);
+        await syncMealSchedule(host, db, await getMealPlan(db), now);
+        if (coach) await syncCoachSchedule(host, db, coach, now);
       } catch {
         // schedule/widget sync is best effort and must never block activation
       }
@@ -57,6 +62,7 @@ export function createEveFitPlugin(): EvePlugin {
     async deactivate(): Promise<void> {
       if (db && activeHost) {
         try {
+          await clearCoachSchedule(activeHost, db);
           await clearMealSchedule(activeHost, db);
         } catch {
           // best effort
@@ -70,6 +76,7 @@ export function createEveFitPlugin(): EvePlugin {
     async uninstall(host: PluginHost): Promise<void> {
       if (db) {
         try {
+          await clearCoachSchedule(host, db);
           await clearMealSchedule(host, db);
         } catch {
           // best effort

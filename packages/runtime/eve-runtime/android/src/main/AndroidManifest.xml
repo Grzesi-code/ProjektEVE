@@ -54,9 +54,27 @@
         android:resource="@xml/eve_fit_widget_info" />
     </receiver>
 
+    <!-- EVE Coach widget: coach focus, next action, water and quick meal check-off. -->
+    <receiver
+      android:name="dev.eve.runtime.EveCoachWidgetProvider"
+      android:label="@string/eve_coach_widget_label"
+      android:exported="true">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/eve_coach_widget_info" />
+    </receiver>
+
     <!-- Interactive widget buttons (water quick-add) handled without opening the app. -->
     <receiver
       android:name="dev.eve.runtime.EveWidgetActionReceiver"
+      android:exported="false" />
+
+    <!-- Action buttons on posted local notifications (snooze, water, custom). -->
+    <receiver
+      android:name="dev.eve.runtime.NotificationActionReceiver"
       android:exported="false" />
   </application>
 </manifest>

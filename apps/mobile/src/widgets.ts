@@ -1,5 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { takeWidgetActions, updateFitWidget, updateWidget, type FitWidgetPayload, type WidgetRow } from '@eve/runtime';
+import {
+  takeWidgetActions,
+  updateCoachWidget,
+  updateFitWidget,
+  updateProgressNotification,
+  updateWidget,
+  type CoachWidgetPayload,
+  type FitWidgetPayload,
+  type WidgetRow,
+} from '@eve/runtime';
 import type { PluginWidgetAction, PluginWidgetDashboard, PluginWidgetRow } from '@eve/plugin-sdk';
 import { formatReminderRowTime, loadReminders } from './reminders';
 
@@ -95,6 +104,7 @@ async function pushDashboards(dashboards: Dashboards): Promise<void> {
     ? {
         day: active.day,
         subtitle: active.subtitle,
+        focus: active.focus,
         kcalEaten: active.kcalEaten,
         kcalGoal: active.kcalGoal,
         kcalBurned: active.kcalBurned,
@@ -108,9 +118,43 @@ async function pushDashboards(dashboards: Dashboards): Promise<void> {
         waterGoalMl: active.waterGoalMl,
         weightKg: active.weightKg ?? null,
         nextMeal: active.nextMeal,
+        nextMealId: active.nextMealId,
+        nextAction: active.nextAction,
       }
     : null;
   updateFitWidget(payload);
+  const coach: CoachWidgetPayload | null = active
+    ? {
+        day: active.day,
+        focus: active.focus,
+        nextAction: active.nextAction ?? active.nextMeal,
+        nextMealId: active.nextMealId,
+        waterMl: active.waterMl,
+        waterGoalMl: active.waterGoalMl,
+        kcalEaten: active.kcalEaten,
+        kcalGoal: active.kcalGoal,
+        subtitle: active.subtitle,
+      }
+    : null;
+  updateCoachWidget(coach);
+  updateProgressNotification(
+    active
+      ? {
+          title: 'EVE Fit - postęp dnia',
+          body: `${Math.max(0, Math.round(active.kcalGoal - active.kcalEaten))} kcal do celu`,
+          deepLink: 'eve://fit',
+          kcalEaten: active.kcalEaten,
+          kcalGoal: active.kcalGoal,
+          waterMl: active.waterMl,
+          waterGoalMl: active.waterGoalMl,
+          nextText: active.nextAction
+            ? `${active.nextAction.time ? `${active.nextAction.time} ` : ''}${active.nextAction.title}`
+            : active.nextMeal
+              ? `${active.nextMeal.time} ${active.nextMeal.title}`
+              : undefined,
+        }
+      : null,
+  );
 }
 
 let dashboardQueue: Promise<unknown> = Promise.resolve();

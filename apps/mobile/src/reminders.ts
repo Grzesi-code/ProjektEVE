@@ -1,6 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { parseEveCard, type EveReminderCard } from '@eve/core';
-import { cancelReminder as nativeCancel, syncReminders as nativeSync } from '@eve/runtime';
+import {
+  cancelReminder as nativeCancel,
+  syncReminders as nativeSync,
+  type ScheduledReminderAction,
+} from '@eve/runtime';
 
 /**
  * Task reminders (category `reminder` of the local notification system).
@@ -26,6 +30,14 @@ export type SavedReminder = {
   /** assistant message that scheduled it (dedupe key across reloads) */
   sourceMessageID?: string;
   sessionID?: string;
+  /** Notification channel group (`reminder` default, `coach` for EVE Fit coach). */
+  category?: 'reminder' | 'coach';
+  /** Action buttons shown on the notification (snooze, water, custom). */
+  actions?: ScheduledReminderAction[];
+  /** Opaque payload returned with custom actions (e.g. coach meal id). */
+  payload?: string;
+  /** Snooze delay in minutes for the native snooze action. */
+  snoozeMinutes?: number;
 };
 
 export async function loadReminders(): Promise<SavedReminder[]> {
@@ -66,7 +78,17 @@ function pushNativeMirror(list: SavedReminder[]): void {
   nativeSync(
     list
       .filter((r) => r.at > now)
-      .map((r) => ({ id: r.id, title: r.title, body: r.body, at: r.at, deepLink: r.deepLink })),
+      .map((r) => ({
+        id: r.id,
+        title: r.title,
+        body: r.body,
+        at: r.at,
+        deepLink: r.deepLink,
+        category: r.category,
+        actions: r.actions,
+        payload: r.payload,
+        snoozeMinutes: r.snoozeMinutes,
+      })),
   );
 }
 

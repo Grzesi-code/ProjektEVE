@@ -16,6 +16,7 @@ import {
   SectionLabel,
   Sheet,
   space,
+  SwipeBackView,
   Toggle,
   useKeyboardHeight,
 } from '@eve/ui';
@@ -157,10 +158,15 @@ export default function MemoryScreen() {
 
   const profileFilled = profileHasContent(memory.profile);
 
+  const goBack = useCallback(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/settings');
+  }, [router]);
+
   return (
-    <View style={[styles.root, { paddingTop: insets.top + space.sm }]}>
+    <SwipeBackView style={[styles.root, { paddingTop: insets.top + space.sm }]} onBack={goBack}>
       <View style={styles.header}>
-        <BackButton onPress={() => router.back()} />
+        <BackButton onPress={goBack} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <AppText variant="display" style={{ letterSpacing: -0.5 }}>
             Pamięć
@@ -436,7 +442,7 @@ export default function MemoryScreen() {
           </View>
         </ScrollView>
       </Sheet>
-    </View>
+    </SwipeBackView>
   );
 }
 

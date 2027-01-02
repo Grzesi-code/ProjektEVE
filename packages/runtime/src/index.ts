@@ -47,13 +47,15 @@ type EveRuntimeNativeModule = {
   areNotificationsEnabled(): boolean;
   requestNotificationPermission(): boolean;
   notifyNow(category: string, title: string, body: string, deepLink: string): boolean;
-  scheduleReminder(id: string, title: string, body: string, atMillis: number, deepLink: string): boolean;
+  scheduleReminder(json: string): boolean;
   cancelReminder(id: string): boolean;
   listReminders(): string;
   syncReminders(json: string): boolean;
+  updateProgressNotification(json: string): boolean;
   getNetworkStatus(): string;
   updateWidget(json: string): boolean;
   updateFitWidget(json: string): boolean;
+  updateCoachWidget(json: string): boolean;
   takeWidgetActions(): string;
   hasClipboardImage(): boolean;
   getClipboardImage(): string | null;
@@ -65,10 +67,28 @@ type EveRuntimeNativeModule = {
 };
 
 /** Notification categories (channels) — designed for extension; `chat`/`engine` are reserved. */
-export type NotificationCategory = 'reminder' | 'update' | 'chat' | 'engine';
+export type NotificationCategory = 'reminder' | 'coach' | 'update' | 'chat' | 'engine';
+
+export type ReminderActionKind = 'custom' | 'snooze' | 'water';
+
+export type ScheduledReminderAction = {
+  action: string;
+  label: string;
+  kind: ReminderActionKind;
+};
 
 /** One locally scheduled reminder (mirrored natively for alarms + reboot survival). */
-export type ScheduledReminder = { id: string; title: string; body: string; at: number; deepLink?: string };
+export type ScheduledReminder = {
+  id: string;
+  title: string;
+  body: string;
+  at: number;
+  deepLink?: string;
+  category?: 'reminder' | 'coach';
+  actions?: ScheduledReminderAction[];
+  payload?: string;
+  snoozeMinutes?: number;
+};
 
 /** Internet connectivity as reported by ConnectivityManager (no test traffic is sent). */
 export type NetworkStatus = { available: boolean; validated: boolean; type: 'none' | 'wifi' | 'cellular' | 'ethernet' | 'vpn' | 'other' };
@@ -246,7 +266,7 @@ export function scheduleReminder(reminder: ScheduledReminder): boolean {
   const native = getNative();
   if (!native) return false;
   try {
-    return native.scheduleReminder(reminder.id, reminder.title, reminder.body, reminder.at, reminder.deepLink ?? '');
+    return native.scheduleReminder(JSON.stringify(reminder));
   } catch {
     return false;
   }
@@ -271,7 +291,17 @@ export function listReminders(): ScheduledReminder[] {
     const parsed = JSON.parse(native.listReminders()) as Array<Partial<ScheduledReminder>>;
     return parsed
       .filter((r): r is ScheduledReminder => typeof r?.id === 'string' && typeof r?.at === 'number')
-      .map((r) => ({ id: r.id, title: r.title ?? '', body: r.body ?? '', at: r.at, deepLink: r.deepLink || undefined }));
+      .map((r) => ({
+        id: r.id,
+        title: r.title ?? '',
+        body: r.body ?? '',
+        at: r.at,
+        deepLink: r.deepLink || undefined,
+        category: r.category === 'coach' ? 'coach' : r.category === 'reminder' ? 'reminder' : undefined,
+        actions: Array.isArray(r.actions) ? r.actions : undefined,
+        payload: r.payload || undefined,
+        snoozeMinutes: typeof r.snoozeMinutes === 'number' ? r.snoozeMinutes : undefined,
+      }));
   } catch {
     return [];
   }
@@ -283,6 +313,29 @@ export function syncReminders(reminders: ScheduledReminder[]): boolean {
   if (!native) return false;
   try {
     return native.syncReminders(JSON.stringify(reminders));
+  } catch {
+    return false;
+  }
+}
+
+/** Persistent daily progress notification rendered by the native runtime. */
+export type ProgressNotificationPayload = {
+  title: string;
+  body: string;
+  deepLink?: string;
+  kcalEaten?: number;
+  kcalGoal?: number;
+  waterMl?: number;
+  waterGoalMl?: number;
+  nextText?: string;
+};
+
+/** Shows or clears the ongoing daily progress notification. */
+export function updateProgressNotification(payload: ProgressNotificationPayload | null): boolean {
+  const native = getNative();
+  if (!native) return false;
+  try {
+    return native.updateProgressNotification(payload ? JSON.stringify(payload) : 'null');
   } catch {
     return false;
   }
@@ -308,6 +361,7 @@ export function updateWidget(payload: { empty: boolean; rows: WidgetRow[]; subti
 export type FitWidgetPayload = {
   day: string;
   subtitle?: string;
+  focus?: string;
   kcalEaten: number;
   kcalGoal: number;
   kcalBurned?: number;
@@ -321,12 +375,30 @@ export type FitWidgetPayload = {
   waterGoalMl: number;
   weightKg?: number | null;
   nextMeal?: { time: string; title: string };
+  nextMealId?: string;
+  nextAction?: { time: string; title: string };
 };
 
-/** One queued widget button interaction. */
+/** Compact snapshot accepted by the EVE Coach widget. */
+export type CoachWidgetPayload = {
+  day: string;
+  focus?: string;
+  nextAction?: { time: string; title: string };
+  /** Id of the next planned coach meal, used by the native "Zjedzone" quick action. */
+  nextMealId?: string;
+  waterMl: number;
+  waterGoalMl: number;
+  kcalEaten?: number;
+  kcalGoal?: number;
+  subtitle?: string;
+};
+
+/** One queued widget or notification quick interaction. */
 export type WidgetAction = {
   type: string;
   amount?: number;
+  reminderId?: string;
+  payload?: string;
   at: number;
 };
 
@@ -336,6 +408,17 @@ export function updateFitWidget(payload: FitWidgetPayload | null): boolean {
   if (!native) return false;
   try {
     return native.updateFitWidget(payload ? JSON.stringify(payload) : 'null');
+  } catch {
+    return false;
+  }
+}
+
+/** Pushes the EVE Coach widget payload; null clears it. */
+export function updateCoachWidget(payload: CoachWidgetPayload | null): boolean {
+  const native = getNative();
+  if (!native) return false;
+  try {
+    return native.updateCoachWidget(payload ? JSON.stringify(payload) : 'null');
   } catch {
     return false;
   }
@@ -354,6 +437,8 @@ export function takeWidgetActions(): WidgetAction[] {
       .map((item) => ({
         type: item.type as string,
         amount: typeof item.amount === 'number' && Number.isFinite(item.amount) ? item.amount : undefined,
+        reminderId: typeof item.reminderId === 'string' ? item.reminderId : undefined,
+        payload: typeof item.payload === 'string' ? item.payload : undefined,
         at: item.at as number,
       }));
   } catch {

@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Animated, Modal, PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from 'lucide-react-native';
 import { useKeyboardHeight } from '../keyboard';
 import { colors, radius, space } from '../tokens';
+import { haptic } from '../haptics';
 import { AppText } from './AppText';
 import { CircleButton } from './Buttons';
 
@@ -27,23 +28,69 @@ export type SheetProps = {
 export function Sheet({ visible, onClose, title, subtitle, children, maxHeightRatio = 0.82, scroll = false, testID }: SheetProps) {
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardHeight();
+  const translateY = useRef(new Animated.Value(0)).current;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (visible) translateY.setValue(0);
+  }, [visible, translateY]);
+
+  const drag = useMemo(() => {
+    const springBack = () =>
+      Animated.spring(translateY, { toValue: 0, speed: 18, bounciness: 4, useNativeDriver: true }).start();
+    const dismiss = () => {
+      haptic('light');
+      Animated.timing(translateY, { toValue: 640, duration: 160, useNativeDriver: true }).start(() => {
+        translateY.setValue(0);
+        onCloseRef.current();
+      });
+    };
+    const responder = PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_event, gesture) =>
+        gesture.dy > 6 && gesture.dy > Math.abs(gesture.dx) * 1.4,
+      onPanResponderMove: (_event, gesture) => {
+        if (gesture.dy > 0) translateY.setValue(gesture.dy);
+      },
+      onPanResponderRelease: (_event, gesture) => {
+        if (gesture.dy > 90 || (gesture.vy > 0.7 && gesture.dy > 30)) dismiss();
+        else springBack();
+      },
+      onPanResponderTerminate: () => springBack(),
+    });
+    return { panHandlers: responder.panHandlers, springBack };
+  }, [translateY]);
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       {/* Android edge-to-edge does not resize the window for the IME, so lift the sheet with padding. */}
       <View style={[styles.root, { paddingBottom: keyboardHeight }]}>
         <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Zamknij arkusz" accessibilityRole="button" />
-        <View testID={testID} style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16), maxHeight: `${Math.round(maxHeightRatio * 100)}%` as `${number}%` }]}>
-          <View style={styles.grabber} />
-          <View style={styles.header}>
-            <View style={{ flex: 1 }}>
-              <AppText variant="title">{title}</AppText>
-              {subtitle ? (
-                <AppText variant="mono" color={colors.textMuted} style={{ marginTop: 2 }} uppercase>
-                  {subtitle}
-                </AppText>
-              ) : null}
+        <Animated.View
+          testID={testID}
+          style={[
+            styles.sheet,
+            {
+              paddingBottom: Math.max(insets.bottom, 16),
+              maxHeight: `${Math.round(maxHeightRatio * 100)}%` as `${number}%`,
+              transform: [{ translateY }],
+            },
+          ]}
+        >
+          <View {...drag.panHandlers}>
+            <View style={styles.grabber} />
+            <View style={styles.header}>
+              <View style={{ flex: 1 }}>
+                <AppText variant="title">{title}</AppText>
+                {subtitle ? (
+                  <AppText variant="mono" color={colors.textMuted} style={{ marginTop: 2 }} uppercase>
+                    {subtitle}
+                  </AppText>
+                ) : null}
+              </View>
+              <CircleButton icon={X} accessibilityLabel="Zamknij" onPress={onClose} variant="ghost" size={40} iconSize={20} />
             </View>
-            <CircleButton icon={X} accessibilityLabel="Zamknij" onPress={onClose} variant="ghost" size={40} iconSize={20} />
           </View>
           {scroll ? (
             <ScrollView
@@ -57,7 +104,7 @@ export function Sheet({ visible, onClose, title, subtitle, children, maxHeightRa
           ) : (
             <View style={{ flexShrink: 1 }}>{children}</View>
           )}
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );

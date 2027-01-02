@@ -20,6 +20,7 @@ import type {
 } from '../domain/types';
 import { DEFAULT_GOALS } from '../domain/types';
 import { parseStoredMealPlan, type MealPlan } from '../domain/mealPlan';
+import { parseStoredCoachPlan, type CoachPlan } from '../domain/coach';
 import { parseBodyProfile, parseWeightLog, type BodyProfile, type WeightEntry } from '../domain/body';
 
 export const FIT_DATABASE_NAME = 'eve-fit.db';
@@ -376,4 +377,18 @@ export async function saveMealPlan(db: SQLite.SQLiteDatabase, plan: MealPlan): P
 
 export async function deleteMealPlan(db: SQLite.SQLiteDatabase): Promise<void> {
   await deleteSetting(db, 'mealPlan');
+}
+
+/** Active EVE Coach day plan (single plan per day, JSON in settings). */
+export async function getCoachPlan(db: SQLite.SQLiteDatabase): Promise<CoachPlan | null> {
+  const raw = await getSetting(db, 'coachPlan');
+  return parseStoredCoachPlan(raw);
+}
+
+export async function saveCoachPlan(db: SQLite.SQLiteDatabase, plan: CoachPlan): Promise<void> {
+  await setSetting(db, 'coachPlan', JSON.stringify(plan));
+}
+
+export async function deleteCoachPlan(db: SQLite.SQLiteDatabase): Promise<void> {
+  await deleteSetting(db, 'coachPlan');
 }

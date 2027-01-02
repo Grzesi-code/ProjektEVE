@@ -5,6 +5,7 @@ import { colors, layout, sizes, space } from '../tokens';
 import { AppText } from './AppText';
 import { DotMatrix } from './DotMatrix';
 import { Pill } from './Buttons';
+import { SwipeBackView } from './SwipeBack';
 import type { LucideIcon } from 'lucide-react-native';
 
 /** Full-screen black canvas with safe-area aware padding (top optional). */
@@ -18,6 +19,8 @@ export function Screen({
   style,
   contentStyle,
   footer,
+  onSwipeBack,
+  swipeBackEnabled = true,
 }: {
   children: ReactNode;
   scroll?: boolean;
@@ -30,6 +33,9 @@ export function Screen({
   contentStyle?: StyleProp<ViewStyle>;
   /** fixed element pinned to the bottom (outside the scroll view) */
   footer?: ReactNode;
+  /** Called when the user swipes right to go back (pushed screens). */
+  onSwipeBack?: () => void;
+  swipeBackEnabled?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const paddingTop = topInset ? insets.top : 0;
@@ -38,7 +44,7 @@ export function Screen({
   const tabBarExtra = tabBarInset ? 54 : 0;
   const paddingBottom = systemBottom + tabBarExtra;
   const inner = [padded ? { paddingHorizontal: layout.screenPadding } : null, contentStyle];
-  return (
+  const content = (
     <View style={[styles.root, { paddingTop, paddingBottom }, style]}>
       {scroll ? (
         <ScrollView
@@ -54,6 +60,12 @@ export function Screen({
       )}
       {footer}
     </View>
+  );
+  if (!onSwipeBack) return content;
+  return (
+    <SwipeBackView enabled={swipeBackEnabled} onBack={onSwipeBack}>
+      {content}
+    </SwipeBackView>
   );
 }
 

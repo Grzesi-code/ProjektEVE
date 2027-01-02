@@ -20,6 +20,7 @@ import {
   areNotificationsEnabled,
   notifyNow,
   requestNotificationPermission,
+  updateProgressNotification,
 } from '@eve/runtime';
 import type {
   PluginHost,
@@ -105,8 +106,9 @@ export function createPluginHost(deps: PluginHostDeps): PluginHost {
       requestPermission: () => {
         requestNotificationPermission();
       },
-      notify: ({ title, body, deepLink }) => notifyNow('reminder', title, body, deepLink),
-      scheduleReminder: ({ id, title, body, at, deepLink }) => {
+      notify: ({ title, body, deepLink, category }) =>
+        notifyNow(category === 'coach' ? 'coach' : 'reminder', title, body, deepLink),
+      scheduleReminder: ({ id, title, body, at, deepLink, category, actions, payload, snoozeMinutes }) => {
         // Goes through the app's reminder store so the reminder also appears in
         // Ustawienia → Przypomnienia and the home-screen widget.
         void addReminder({
@@ -116,12 +118,19 @@ export function createPluginHost(deps: PluginHostDeps): PluginHost {
           at,
           deepLink,
           createdAt: Date.now(),
+          category,
+          actions,
+          payload,
+          snoozeMinutes,
         }).then(() => refreshWidget());
         return true;
       },
       cancelReminder: (id) => {
         void removeReminder(`plugin-${manifest.id}-${id}`).then(() => refreshWidget());
         return true;
+      },
+      setProgress: (progress) => {
+        updateProgressNotification(progress);
       },
     },
 

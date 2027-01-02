@@ -26,6 +26,20 @@ export type PluginHostStorage = {
   clear(): Promise<void>;
 };
 
+/** Notification channel groups exposed by the host. */
+export type PluginNotificationCategory = 'reminder' | 'coach';
+
+/**
+ * One action button shown on a local notification.
+ * `snooze` and `water` are handled natively; `custom` queues an action that
+ * the plugin drains through `host.widget.takeActions()`.
+ */
+export type PluginNotificationAction = {
+  action: string;
+  label: string;
+  kind: 'custom' | 'snooze' | 'water';
+};
+
 export type PluginReminderInput = {
   id: string;
   title: string;
@@ -33,6 +47,26 @@ export type PluginReminderInput = {
   /** Epoch milliseconds. */
   at: number;
   deepLink?: string;
+  /** Channel group; defaults to `reminder`. */
+  category?: PluginNotificationCategory;
+  /** Action buttons (max three). Handled natively or queued for the plugin. */
+  actions?: PluginNotificationAction[];
+  /** Opaque string returned with custom actions (e.g. a meal id). */
+  payload?: string;
+  /** Snooze delay used by the native `snooze` action, minutes (default 15). */
+  snoozeMinutes?: number;
+};
+
+/** Persistent (ongoing) daily progress notification rendered by the host. */
+export type PluginProgressNotification = {
+  title: string;
+  body: string;
+  deepLink?: string;
+  kcalEaten?: number;
+  kcalGoal?: number;
+  waterMl?: number;
+  waterGoalMl?: number;
+  nextText?: string;
 };
 
 /** Local notifications bridge (system channels; no push, no servers). */
@@ -40,10 +74,17 @@ export type PluginHostNotifications = {
   areEnabled(): boolean;
   requestPermission(): void;
   /** Immediate local notification. Returns false when notifications are off. */
-  notify(input: { title: string; body: string; deepLink?: string }): boolean;
+  notify(input: {
+    title: string;
+    body: string;
+    deepLink?: string;
+    category?: PluginNotificationCategory;
+  }): boolean;
   /** Adds or replaces one pending local reminder (survives reboots). */
   scheduleReminder(reminder: PluginReminderInput): boolean;
   cancelReminder(id: string): boolean;
+  /** Shows or clears the persistent daily progress notification. */
+  setProgress(progress: PluginProgressNotification | null): void;
 };
 
 export type GenerateOptions = {
@@ -91,12 +132,14 @@ export type PluginWidgetRow = {
   deepLink?: string;
 };
 
-/** Rich daily snapshot rendered by the dashboard widget (EVE Fit). */
+/** Rich daily snapshot rendered by the dashboard and coach widgets. */
 export type PluginWidgetDashboard = {
   /** Day key `YYYY-MM-DD`, used by the host to discard stale water actions. */
   day: string;
   /** Short header subtitle, e.g. the next planned meal or the active plan name. */
   subtitle?: string;
+  /** Short headline of the active coach plan or day mode. */
+  focus?: string;
   kcalEaten: number;
   kcalGoal: number;
   kcalBurned?: number;
@@ -110,14 +153,22 @@ export type PluginWidgetDashboard = {
   waterGoalMl: number;
   weightKg?: number | null;
   nextMeal?: { time: string; title: string };
+  /** Id of the next planned coach meal (for the native "Zjedzone" quick action). */
+  nextMealId?: string;
+  /** Earliest upcoming meal, training or reminder from the active plan. */
+  nextAction?: { time: string; title: string };
 };
 
-/** One queued interaction from a home-screen widget button. */
+/** One queued interaction from a widget button or notification action. */
 export type PluginWidgetAction = {
-  /** Action kind, e.g. `water`. */
+  /** Action kind, e.g. `water`, `coach-meal-done`, `coach-training-done`. */
   type: string;
   /** Numeric payload (for `water`: millilitres). */
   amount?: number;
+  /** Reminder id when the action came from a notification button. */
+  reminderId?: string;
+  /** Opaque payload copied from the notification record. */
+  payload?: string;
   /** Epoch milliseconds when the user tapped the button. */
   at: number;
 };

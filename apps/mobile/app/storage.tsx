@@ -29,6 +29,7 @@ import {
   radius,
   Sheet,
   space,
+  SwipeBackView,
 } from '@eve/ui';
 import {
   buildStorageBreakdown,
@@ -471,10 +472,15 @@ export default function StorageScreen() {
 
   const totalAppBytes = breakdown ? breakdown.apkBytes + breakdown.nativeLibBytes : 0;
 
+  const goBack = useCallback(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/settings');
+  }, [router]);
+
   return (
-    <View style={[styles.root, { paddingTop: insets.top + space.sm }]}>
+    <SwipeBackView style={[styles.root, { paddingTop: insets.top + space.sm }]} onBack={goBack}>
       <View style={styles.header}>
-        <BackButton onPress={() => router.back()} />
+        <BackButton onPress={goBack} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <AppText variant="display" style={{ letterSpacing: -0.5 }}>
             Dane
@@ -937,7 +943,7 @@ export default function StorageScreen() {
           </ScrollView>
         ) : null}
       </Sheet>
-    </View>
+    </SwipeBackView>
   );
 }
 

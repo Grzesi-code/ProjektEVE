@@ -3,7 +3,6 @@ import {
   FlatList,
   Image,
   Linking,
-  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -57,6 +56,7 @@ import {
   radius,
   Sheet,
   space,
+  SwipeBackView,
   TypingDots,
   useKeyboardHeight,
 } from '@eve/ui';
@@ -225,25 +225,6 @@ export default function ChatScreen() {
     else router.replace('/');
   }, [router]);
   const swipeBackEnabled = settings.swipeBack !== false;
-  // Horizontal swipe anywhere over the message list goes back to the chat list, like the
-  // back gesture in iOS Messenger. Vertical scrolling and taps are left alone.
-  const swipeBackResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => false,
-        // Require stronger horizontal intent: dx > 24px AND dx > 2.5 * dy
-        // This prevents vertical scrolling and shallow diagonal gestures from triggering back
-        onMoveShouldSetPanResponderCapture: (_event, gesture) =>
-          swipeBackEnabled && Math.abs(gesture.dx) > 24 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 2.5,
-        onPanResponderTerminationRequest: () => true,
-        onPanResponderRelease: (_event, gesture) => {
-          const distance = Math.abs(gesture.dx);
-          const fast = Math.abs(gesture.vx) > 0.45 && distance > 30;
-          if (distance > 80 || fast) goBackToChats();
-        },
-      }),
-    [goBackToChats, swipeBackEnabled],
-  );
   const configuredProviders = useMemo(() => new Set(credentials.map((c) => c.integrationID)), [credentials]);
   const streaming = state.streaming;
   const messages = state.messages;
@@ -705,10 +686,10 @@ export default function ChatScreen() {
 
   // Android 16 is edge-to-edge: the window no longer resizes for the IME, so pad by the real keyboard height.
   return (
-    <View style={[styles.root, { paddingBottom: keyboardHeight }]}>
+    <SwipeBackView enabled={swipeBackEnabled} onBack={goBackToChats} style={{ paddingBottom: keyboardHeight }}>
       <View style={[styles.top, { paddingTop: insets.top + 4 }]}>
         <View style={styles.header}>
-          <CircleButton icon={ArrowLeft} accessibilityLabel="Wróć do rozmów" variant="ghost" onPress={() => router.back()} />
+          <CircleButton icon={ArrowLeft} accessibilityLabel="Wróć do rozmów" variant="ghost" onPress={goBackToChats} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <AppText variant="heading" numberOfLines={1}>
               {title}
@@ -737,7 +718,7 @@ export default function ChatScreen() {
         ) : null}
       </View>
 
-      <View style={{ flex: 1 }} {...swipeBackResponder.panHandlers}>
+      <View style={{ flex: 1 }}>
         {messages.length === 0 && !loading ? (
           <View style={styles.emptyChat}>
           <View style={styles.emptyBadge}>
@@ -1123,7 +1104,7 @@ export default function ChatScreen() {
         </View>
         <View style={{ height: space.sm }} />
       </Sheet>
-    </View>
+    </SwipeBackView>
   );
 }
 

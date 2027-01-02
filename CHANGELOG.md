@@ -8,6 +8,41 @@ Wersjonowanie od `0.2.0`: **SemVer 2.0.0 (`X.Y.Z`)** — `MAJOR` zostaje `0` do 
 poprawki błędów. Przykłady: `0.2.0` (nowe funkcje) → `0.2.1` (poprawka) → `0.3.0` (kolejny
 duży update).
 
+## [Unreleased]
+
+### Added
+- **Widżety i powiadomienia EVE (0.11.0)**: nowy widżet EVE Coach 4x2 z fokusem dnia,
+  następnym działaniem, wodą oraz przyciskami „+250 ml” i „Zjedzone” (szybkie odhaczenie
+  następnego posiłku z planu trenera bez otwierania aplikacji). Widżet EVE Fit pokazuje
+  dodatkowo linię trenera (fokus i następne działanie) oraz przycisk otwarcia trenera.
+  Powiadomienia trenera mają własny kanał, przyciski akcji (odłożenie o 15 minut, woda,
+  zjedzenie zaplanowanego posiłku) i są przeliczane po akcji z widżetu. Dodano trwałe
+  powiadomienie postępu dnia (kalorie, woda, następne działanie) aktualizowane razem z
+  widżetami; akcje powiadomień i widżetów są kolejką drenażowaną przez wtyczkę.
+- **Adaptacyjny Trener EVE (EVE Fit 0.4.0)**: sugestia korekty kalorii i makro na podstawie
+  trendu masy z ostatnich 21 dni (wzorem MacroFactor), cotygodniowy przegląd (treningi,
+  aktywność, seria treningowa, zmiana masy), seria kolejnych dni treningowych, adaptacja
+  treningu do regeneracji z check-inu (niska energia lub brak czasu oznacza odpoczynek),
+  inteligentne przypomnienia zależne od postępu dnia (brak zapisanych posiłków do 13:00)
+  oraz przypomnienia z akcjami i typami (posiłek, trening, woda, podsumowanie).
+- **Trener EVE (EVE Fit 0.4.0)**: integralny plan dnia sterowany przez lokalne AI zamiast
+  osobnych, sztywnych planów i przypomnień. Model dostaje pełny kontekst (bilans dnia,
+  zjedzone posiłki, woda, profil ciała, trend masy, historia treningów, biblioteka planów,
+  katalog przepisów, ankiety i check-in energii/czasu/notatki) i wybiera posiłki na resztę
+  dnia z porcjami 0.5-2.0, trening z biblioteki lub odpoczynek, cel nawodnienia oraz
+  przypomnienia. Kalorie i makro liczone są lokalnie z przepisów; przy braku silnika AI
+  plan powstaje deterministycznie offline. Plan dnia zapisuje się w SQLite, przechodzi na
+  nowy dzień przy aktywacji, a jego przypomnienia i wiersze widżetu zastępują plan
+  żywieniowy, dopóki jest aktywny. Widok „Trener EVE” w zakładce Fit pozwala uzupełnić
+  check-in, przeliczyć plan, dodać posiłek do dziennika, zacząć trening i przełączyć
+  przypomnienia; plan trafia też do kontekstu czatu Fit i widżetu EVE Fit.
+- **Nawigacja gestami**: komponent `SwipeBackView` i hook `useSwipeBack` w `@eve/ui`
+  (przesunięcie w prawo cofa ekran, gest od krawędzi reaguje wcześniej, prędkość lub
+  odległość decydują o powrocie, anulowanie wraca sprężystością). Gest działa na ekranach
+  czatu, mapy, pamięci, danych, wtyczek oraz na wewnętrznym stosie EVE Fit; systemowy
+  przycisk/gest wstecz w Fit cofa stos widoków zamiast opuszczać zakładkę. Arkusze dolne
+  (`Sheet`) można przeciągnąć w dół, aby zamknąć.
+
 ## [0.9.0] - 2027-01-02
 
 Wydanie z planem żywieniowym, kalkulatorem ciała, konfiguratorem posiłku ze zdjęcia oraz
