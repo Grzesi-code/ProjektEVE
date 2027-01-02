@@ -1,0 +1,346 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- EVE Fit dashboard widget (4x3): kcal, macros, water, weight, next meal and
+     interactive quick buttons. Values are filled by EveFitWidget.kt from the last
+     JSON snapshot pushed by JS; the water button broadcasts to EveWidgetActionReceiver. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/fit_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/eve_widget_bg"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:gravity="center_vertical"
+      android:orientation="horizontal">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="EVE Fit"
+        android:textColor="#FFFFFF"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+
+    <FrameLayout
+        android:layout_width="0dp"
+        android:layout_height="1dp"
+        android:layout_weight="1" />
+
+    <TextView
+        android:id="@+id/fit_subtitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="dziennik dnia"
+        android:textColor="#6B6B73"
+        android:textSize="10sp" />
+  </LinearLayout>
+
+  <TextView
+      android:id="@+id/fit_empty"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="8dp"
+      android:text="Otwórz EVE Fit, aby zobaczyć dzisiejszy bilans"
+      android:textColor="#A1A1AA"
+      android:textSize="11sp"
+      android:visibility="gone" />
+
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="8dp"
+      android:gravity="bottom"
+      android:orientation="horizontal">
+
+    <TextView
+        android:id="@+id/fit_kcal"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="0"
+        android:textColor="#FFFFFF"
+        android:textSize="26sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/fit_kcal_goal"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="5dp"
+        android:layout_marginBottom="4dp"
+        android:text="/ 0 kcal"
+        android:textColor="#A1A1AA"
+        android:textSize="12sp" />
+
+    <FrameLayout
+        android:layout_width="0dp"
+        android:layout_height="1dp"
+        android:layout_weight="1" />
+
+    <TextView
+        android:id="@+id/fit_remaining"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="4dp"
+        android:text=""
+        android:textColor="#A1A1AA"
+        android:textSize="11sp" />
+  </LinearLayout>
+
+  <ProgressBar
+      android:id="@+id/fit_progress"
+      style="?android:attr/progressBarStyleHorizontal"
+      android:layout_width="match_parent"
+      android:layout_height="7dp"
+      android:layout_marginTop="6dp"
+      android:indeterminate="false"
+      android:max="1000"
+      android:progress="0"
+      android:progressDrawable="@drawable/eve_widget_progress" />
+
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="10dp"
+      android:orientation="horizontal">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginRight="5dp"
+        android:layout_weight="1"
+        android:background="@drawable/eve_widget_tile_bg"
+        android:orientation="vertical"
+        android:padding="7dp">
+
+      <TextView
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:text="BIAŁKO"
+          android:textColor="#6B6B73"
+          android:textSize="8sp" />
+
+      <TextView
+          android:id="@+id/fit_protein"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="2dp"
+          android:maxLines="1"
+          android:text="0 g"
+          android:textColor="#FFFFFF"
+          android:textSize="11sp"
+          android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="5dp"
+        android:layout_marginRight="5dp"
+        android:layout_weight="1"
+        android:background="@drawable/eve_widget_tile_bg"
+        android:orientation="vertical"
+        android:padding="7dp">
+
+      <TextView
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:text="TŁUSZCZE"
+          android:textColor="#6B6B73"
+          android:textSize="8sp" />
+
+      <TextView
+          android:id="@+id/fit_fat"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="2dp"
+          android:maxLines="1"
+          android:text="0 g"
+          android:textColor="#FFFFFF"
+          android:textSize="11sp"
+          android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="5dp"
+        android:layout_weight="1"
+        android:background="@drawable/eve_widget_tile_bg"
+        android:orientation="vertical"
+        android:padding="7dp">
+
+      <TextView
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:text="WĘGLE"
+          android:textColor="#6B6B73"
+          android:textSize="8sp" />
+
+      <TextView
+          android:id="@+id/fit_carbs"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="2dp"
+          android:maxLines="1"
+          android:text="0 g"
+          android:textColor="#FFFFFF"
+          android:textSize="11sp"
+          android:textStyle="bold" />
+    </LinearLayout>
+  </LinearLayout>
+
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="7dp"
+      android:orientation="horizontal">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginRight="5dp"
+        android:layout_weight="1"
+        android:background="@drawable/eve_widget_tile_bg"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:padding="8dp">
+
+      <LinearLayout
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="WODA"
+            android:textColor="#6B6B73"
+            android:textSize="8sp" />
+
+        <TextView
+            android:id="@+id/fit_water"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="0,00 l"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/fit_water_goal"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="cel 0,00 l"
+            android:textColor="#6B6B73"
+            android:textSize="9sp" />
+      </LinearLayout>
+
+      <TextView
+          android:id="@+id/fit_water_add"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:background="@drawable/eve_widget_btn"
+          android:paddingLeft="9dp"
+          android:paddingRight="9dp"
+          android:paddingTop="5dp"
+          android:paddingBottom="5dp"
+          android:text="+250 ml"
+          android:textColor="#FFFFFF"
+          android:textSize="10sp"
+          android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="5dp"
+        android:layout_weight="1"
+        android:background="@drawable/eve_widget_tile_bg"
+        android:orientation="vertical"
+        android:padding="8dp">
+
+      <TextView
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:text="MASA"
+          android:textColor="#6B6B73"
+          android:textSize="8sp" />
+
+      <TextView
+          android:id="@+id/fit_weight"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="2dp"
+          android:text="-"
+          android:textColor="#FFFFFF"
+          android:textSize="13sp"
+          android:textStyle="bold" />
+
+      <TextView
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:text="ostatnie ważenie"
+          android:textColor="#6B6B73"
+          android:textSize="9sp" />
+    </LinearLayout>
+  </LinearLayout>
+
+  <TextView
+      android:id="@+id/fit_next"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="8dp"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:text="Brak zaplanowanego posiłku"
+      android:textColor="#A1A1AA"
+      android:textSize="10sp" />
+
+  <FrameLayout
+      android:layout_width="match_parent"
+      android:layout_height="0dp"
+      android:layout_weight="1" />
+
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="8dp"
+      android:orientation="horizontal">
+
+    <TextView
+        android:id="@+id/fit_open_fit"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginRight="5dp"
+        android:layout_weight="1"
+        android:background="@drawable/eve_widget_btn"
+        android:gravity="center"
+        android:paddingTop="7dp"
+        android:paddingBottom="7dp"
+        android:text="Dodaj posiłek"
+        android:textColor="#FFFFFF"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="5dp"
+        android:layout_weight="1"
+        android:background="@drawable/eve_widget_btn_outline"
+        android:gravity="center"
+        android:paddingTop="7dp"
+        android:paddingBottom="7dp"
+        android:text="EVE Fit"
+        android:textColor="#FFFFFF"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+  </LinearLayout>
+</LinearLayout>

@@ -28,6 +28,12 @@ import type {
   PluginModelSummary,
 } from '@eve/plugin-sdk';
 import { addReminder, removeReminder } from '../reminders';
+import {
+  refreshWidget,
+  setPluginWidgetDashboard,
+  setPluginWidgetRows,
+  takePluginWidgetActions,
+} from '../widgets';
 
 export type PluginHostDeps = {
   manifest: PluginManifest;
@@ -110,11 +116,11 @@ export function createPluginHost(deps: PluginHostDeps): PluginHost {
           at,
           deepLink,
           createdAt: Date.now(),
-        });
+        }).then(() => refreshWidget());
         return true;
       },
       cancelReminder: (id) => {
-        void removeReminder(`plugin-${manifest.id}-${id}`);
+        void removeReminder(`plugin-${manifest.id}-${id}`).then(() => refreshWidget());
         return true;
       },
     },
@@ -154,6 +160,16 @@ export function createPluginHost(deps: PluginHostDeps): PluginHost {
 
     cards: {
       prompt: () => renderCardsPrompt(),
+    },
+
+    widget: {
+      setRows: (rows) => {
+        void setPluginWidgetRows(manifest.id, rows);
+      },
+      setDashboard: (dashboard) => {
+        void setPluginWidgetDashboard(manifest.id, dashboard);
+      },
+      takeActions: async () => takePluginWidgetActions(),
     },
 
     navigate: (path) => {

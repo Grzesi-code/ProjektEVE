@@ -84,6 +84,12 @@ object EveWidget {
     val openApp = launchIntent(context)
     views.setOnClickPendingIntent(R.id.widget_header, openApp)
     views.setOnClickPendingIntent(R.id.widget_button, openApp)
+    try {
+      val subtitle = if (json != null) JSONObject(json).optString("subtitle", "") else ""
+      if (subtitle.isNotEmpty()) views.setTextViewText(R.id.widget_subtitle, subtitle)
+    } catch (_: Throwable) {
+      // keep the default header when the payload is incomplete
+    }
     var used = 0
     try {
       val array: JSONArray? = if (json != null) JSONObject(json).optJSONArray("rows") else null

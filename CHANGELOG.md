@@ -8,7 +8,13 @@ Wersjonowanie od `0.2.0`: **SemVer 2.0.0 (`X.Y.Z`)** — `MAJOR` zostaje `0` do 
 poprawki błędów. Przykłady: `0.2.0` (nowe funkcje) → `0.2.1` (poprawka) → `0.3.0` (kolejny
 duży update).
 
-## [Unreleased]
+## [0.9.0] - 2027-01-02
+
+Wydanie z planem żywieniowym, kalkulatorem ciała, konfiguratorem posiłku ze zdjęcia oraz
+interaktywnymi widżetami EVE i EVE Fit. Przebudowa widżetów po testach emulatorowych:
+układy `eve_widget.xml` i `eve_fit_widget.xml` używają wyłącznie klas dozwolonych
+w `RemoteViews` (`FrameLayout` zamiast `View`/`Space`), dzięki czemu widżety renderują się
+na ekranie głównym.
 
 ### Added
 - **System pluginów** (`packages/plugin-sdk`) — kontrakt wtyczek EVE: manifest z uprawnieniami
@@ -28,8 +34,38 @@ duży update).
 - **Adapter OpenCode**: metoda `generateWithImage` — jednorazowe zapytanie wizyjne w sesji
   throwaway (usuwanej po odpowiedzi), używane przez wtyczki do rozpoznawania zdjęć; nie
   zanieczyszcza historii rozmów.
+- **EVE Fit — plan żywieniowy**: ankieta z 10 pytaniami (cel, dieta, liczba posiłków, godziny,
+  czas gotowania, budżet, trening, unikane produkty, słodycze, uwagi), 7-dniowy plan posiłków
+  układany przez lokalny model na podstawie katalogu 27 przepisów z awaryjnym generatorem
+  offline, zamiana posiłków, lista zakupów, podpowiedzi „co teraz zjeść” i dodawanie
+  zaplanowanych posiłków do dziennika. Kalorie i makro liczone są lokalnie z bazy przepisów.
+- **EVE Fit — konfigurator posiłku ze zdjęcia**: po wysłaniu zdjęcia do modelu od razu otwiera
+  się czytelny konfigurator z podglądem zdjęcia i stanem analizy, a AI podaje nazwę dania,
+  poziom pewności, krótkie pytanie doprecyzowujące przy niepewności, do trzech propozycji
+  nazw każdego składnika oraz trzy warianty dania do wyboru jednym dotknięciem. Wybór opcji
+  lub nazwy składnika uzupełnia listę i uruchamia dopasowanie produktów w bazie.
+- **EVE Fit — kalkulator ciała i bilansu kalorycznego**: profil ciała (płeć, wiek, wzrost, masa,
+  aktywność, cel) liczy BMI z kategorią WHO, prawidłowy zakres masy, BMR metodą
+  Mifflin-St Jeor, TDEE, dzienny cel kaloryczny z korektą na redukcję lub budowę masy
+  (z progiem bezpieczeństwa 1200/1500 kcal), proponowany podział makro i zapotrzebowanie na
+  wodę. Zapis profilu aktualizuje cele dnia i dzisiejsze ważenie; historia ważenia pokazuje
+  zmianę masy, a wyniki trafiają do kontekstu czatu Fit i ankiety planu żywieniowego.
+- **Powiadomienia i widżety EVE Fit**: przypomnienia o zaplanowanych posiłkach 10 minut przed
+  godziną posiłku (najbliższe 7 dni, odświeżane przy starcie i zmianie planu), dwa najbliższe
+  posiłki w widżecie przypomnień (4x2) oraz osobny, rozbudowany widżet **EVE Fit — dziennik
+  dnia** (4x3): kalorie z paskiem postępu, makro, woda, masa, następny posiłek i przyciski
+  szybkiego działania. Przycisk `+250 ml` działa bez otwierania aplikacji - od razu zwiększa
+  licznik na widżecie i kolejkuje akcję, którą wtyczka zapisuje przy najbliższym uruchomieniu
+  lub powrocie do ekranu Fit. W aplikacji dodano licznik wody z przyciskiem `+250 ml`.
+- **System pluginów - widżet**: nowe uprawnienie `widget`, metody `host.widget.setRows()`,
+  `host.widget.setDashboard()` i `host.widget.takeActions()`; host scala wiersze wtyczek
+  z przypomnieniami (maksymalnie 3 wiersze), przekazuje rozbudowany widżet EVE Fit oraz
+  obsługuje opcjonalny podtytuł widżetu (`subtitle`).
 
 ### Changed
+- **Widżet EVE**: nagłówek może być nadpisany tekstem z `subtitle` (natywny `EveWidget.kt`
+  i układ `eve_widget.xml`); zmiany przypomnień wtyczek i samego widżetu są kolejkowane, aby
+  równoległe aktualizacje nie nadpisywały trwałych wkładów wtyczek.
 - **Synchronizacja instrukcji sesji** (`syncSessionInstructions`): dotyka wyłącznie kluczy
   podanych w wywołaniu — wcześniejsze zachowanie kasowało też klucze innych autorów (np.
   instrukcje wtyczek) przy każdej synchronizacji pamięci czatu.

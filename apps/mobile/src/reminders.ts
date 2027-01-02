@@ -44,6 +44,22 @@ async function persist(list: SavedReminder[]): Promise<void> {
   pushNativeMirror(list);
 }
 
+/**
+ * Serializes read-modify-write cycles. Plugins schedule whole batches of meal
+ * reminders at once; without the queue concurrent calls could overwrite each
+ * other's changes.
+ */
+let mutationQueue: Promise<unknown> = Promise.resolve();
+
+function enqueue<T>(task: () => Promise<T>): Promise<T> {
+  const run = mutationQueue.then(task, task);
+  mutationQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
 /** Mirrors the FUTURE reminders into the native pending store (alarms + reboot survival). */
 function pushNativeMirror(list: SavedReminder[]): void {
   const now = Date.now();
@@ -59,17 +75,21 @@ export async function syncRemindersFromStorage(): Promise<void> {
   pushNativeMirror(await loadReminders());
 }
 
-export async function addReminder(reminder: SavedReminder): Promise<void> {
-  const list = await loadReminders();
-  const next = [...list.filter((r) => r.id !== reminder.id), reminder];
-  // persist() mirrors future reminders into the native store, which arms their alarms.
-  await persist(next);
+export function addReminder(reminder: SavedReminder): Promise<void> {
+  return enqueue(async () => {
+    const list = await loadReminders();
+    const next = [...list.filter((r) => r.id !== reminder.id), reminder];
+    // persist() mirrors future reminders into the native store, which arms their alarms.
+    await persist(next);
+  });
 }
 
-export async function removeReminder(id: string): Promise<void> {
-  const list = await loadReminders();
-  await persist(list.filter((r) => r.id !== id));
-  nativeCancel(id);
+export function removeReminder(id: string): Promise<void> {
+  return enqueue(async () => {
+    const list = await loadReminders();
+    await persist(list.filter((r) => r.id !== id));
+    nativeCancel(id);
+  });
 }
 
 /** Finds every ```eve-card reminder block in an answer text. */

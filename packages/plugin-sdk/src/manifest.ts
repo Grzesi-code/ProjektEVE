@@ -20,6 +20,8 @@ export const PLUGIN_PERMISSIONS = [
   'ai',
   /** Dedicated plugin conversations in the shared chat engine. */
   'chat',
+  /** Contribution rows and dashboard snapshot in the EVE home-screen widgets. */
+  'widget',
 ] as const;
 
 export type PluginPermission = (typeof PLUGIN_PERMISSIONS)[number];

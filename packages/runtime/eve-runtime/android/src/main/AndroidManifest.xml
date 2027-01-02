@@ -31,6 +31,7 @@
     <!-- Home-screen widget: upcoming reminders + open-app button (see EveWidget.kt). -->
     <receiver
       android:name="dev.eve.runtime.EveWidgetProvider"
+      android:label="@string/eve_widget_label_reminders"
       android:exported="true">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -39,5 +40,23 @@
         android:name="android.appwidget.provider"
         android:resource="@xml/eve_widget_info" />
     </receiver>
+
+    <!-- EVE Fit dashboard widget: daily balance + interactive water button. -->
+    <receiver
+      android:name="dev.eve.runtime.EveFitWidgetProvider"
+      android:label="@string/eve_fit_widget_label"
+      android:exported="true">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/eve_fit_widget_info" />
+    </receiver>
+
+    <!-- Interactive widget buttons (water quick-add) handled without opening the app. -->
+    <receiver
+      android:name="dev.eve.runtime.EveWidgetActionReceiver"
+      android:exported="false" />
   </application>
 </manifest>

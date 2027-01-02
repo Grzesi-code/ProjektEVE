@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="eve_widget_label_reminders">Przypomnienia i plan</string>
+  <string name="eve_widget_description">Nadchodzące przypomnienia i posiłki z planu</string>
+  <string name="eve_fit_widget_label">EVE Fit — dziennik dnia</string>
+  <string name="eve_fit_widget_description">Kalorie, makro, woda, masa i następny posiłek z szybkimi akcjami</string>
+</resources>

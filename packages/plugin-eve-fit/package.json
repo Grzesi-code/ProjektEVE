@@ -1,6 +1,6 @@
 {
   "name": "@eve/plugin-eve-fit",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "private": true,
   "license": "MIT",
   "description": "EVE Fit — optional EVE plugin: meal journal (photo + product database), Fit chat, training plans with rest timer. Data stays local (SQLite in the app's private dir).",

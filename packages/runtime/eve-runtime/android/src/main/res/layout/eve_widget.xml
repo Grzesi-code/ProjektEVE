@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <!-- EVE home-screen widget (2x2): upcoming reminders + open-app button. Nothing style:
      near-black card, white type, red accent. Rows are filled by EveWidget.kt from the
      last JSON payload pushed by the JS layer. -->
@@ -24,12 +24,13 @@
         android:textSize="14sp"
         android:textStyle="bold" />
 
-    <View
+    <FrameLayout
         android:layout_width="0dp"
         android:layout_height="1dp"
         android:layout_weight="1" />
 
     <TextView
+        android:id="@+id/widget_subtitle"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="przypomnienia"
@@ -127,7 +128,7 @@
         android:textSize="12sp" />
   </LinearLayout>
 
-  <View
+  <FrameLayout
       android:layout_width="match_parent"
       android:layout_height="0dp"
       android:layout_weight="1" />

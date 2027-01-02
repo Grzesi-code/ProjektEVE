@@ -71,11 +71,27 @@ export type RecognizedItem = {
   name: string;
   grams: number;
   confidence: FitConfidence;
+  /** Other products the model considered for this item (for the configurator). */
+  alternatives?: string[];
+};
+
+/** One full interpretation of the photographed meal suggested by the model. */
+export type RecognitionOption = {
+  name: string;
+  items: RecognizedItem[];
 };
 
 /** Parsed vision-model output for a meal photo. */
 export type RecognitionResult = {
+  /** Suggested dish name, e.g. "Pierś z kurczaka z ryżem". */
+  dish?: string;
+  /** Overall certainty of the recognition; medium/low triggers a clarifying question. */
+  confidence?: FitConfidence;
+  /** Short question the model asks when it is not sure what is in the meal. */
+  question?: string;
   items: RecognizedItem[];
+  /** Up to three alternative interpretations/options for the configurator. */
+  options?: RecognitionOption[];
 };
 
 /* ------------------------------ training ------------------------------ */

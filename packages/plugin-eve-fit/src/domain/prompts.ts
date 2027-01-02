@@ -7,6 +7,29 @@
  * exclusively from the context block the plugin injects — never from memory.
  */
 import { dayBalance, kcalRange, mealMacros, roundMacros } from './nutrition';
+import {
+  ACTIVITY_LABELS,
+  BMI_CATEGORY_LABELS,
+  BODY_GOAL_LABELS,
+  SEX_LABELS,
+  calculateBody,
+  weightChange,
+  type BodyProfile,
+  type WeightEntry,
+} from './body';
+import {
+  DIET_LABELS,
+  GOAL_LABELS,
+  SLOT_LABELS,
+  planDayForDayKey,
+  recipeAllowed,
+  recipeMacros,
+  slotPattern,
+  suggestMealTimes,
+  type MealPlan,
+  type MealSurveyAnswers,
+  type PlanRecipe,
+} from './mealPlan';
 import type { FitGoals, Meal, TrainingPlan, WorkoutSession } from './types';
 
 /** Session instruction key for the Fit persona (synced via host.ai.syncChatInstructions). */
@@ -44,17 +67,91 @@ export const MEAL_RECOGNITION_PROMPT = [
   'Przeanalizuj zdjęcie posiłku i wypisz składniki (potrawy i produkty widoczne na talerzu/tarze).',
   '',
   'Odpowiedz WYŁĄCZNIE poprawnym JSON-em bez żadnego innego tekstu, w formacie:',
-  '{"items":[{"name":"nazwa po polsku","grams":150,"confidence":"high"}]}',
+  '{"dish":"nazwa dania po polsku","confidence":"high","question":"krótkie pytanie gdy nie masz pewności","items":[{"name":"nazwa po polsku","grams":150,"confidence":"high","alternatives":["inna nazwa","jeszcze inna"]}],"options":[{"name":"wariant dania","items":[{"name":"nazwa","grams":150,"confidence":"high"}]}]}',
   '',
   'Zasady:',
+  '- dish: krótka nazwa gotowego dania (np. "Pierś z kurczaka z ryżem"), 1-6 słów.',
+  '- confidence (poziom główny): "high" tylko gdy wiesz na pewno, co jest na zdjęciu;',
+  '  "medium" gdy któryś składnik jest podobny do innego; "low" gdy zdjęcie jest nieostre,',
+  '  zasłonięte lub możliwych jest kilka dań.',
+  '- Gdy confidence to "medium" lub "low", ustaw "question" na jedno krótkie pytanie po',
+  '  polsku o to, co jest w posiłku (np. "Czy to ryż czy kasza?"); przy "high" pomiń pole.',
+  '- items: składniki z gramaturą i własnym confidence; przy niepewnym składniku dodaj',
+  '  "alternatives" — maksymalnie 3 inne nazwy, które to może być.',
+  '- options: gdy danie można zinterpretować na różne sposoby, podaj 2-3 pełne warianty',
+  '  z nazwą i własną listą items; pierwszy wariant musi być Twoją główną propozycją.',
+  '  Gdy jesteś pewien, podaj przynajmniej 2-3 warianty nazwy tego samego dania.',
   '- grams: szacowana gramatura porcji w gramach (liczba całkowita).',
-  '- confidence: "high" gdy składnik jest jednoznaczny, "medium" gdy podobny,',
-  '  "low" gdy heavily zasłonięty lub niepewny.',
   '- NIE podawaj kalorii ani makroskładników — ich nie znasz; wartości pochodzą',
   '  z bazy produktów w aplikacji.',
   '- Jeśli na zdjęciu nie widać jedzenia, odpowiedz {"items":[]}.',
   '- Maksymalnie 15 składników; nie duplikuj tych samych pozycji.',
 ].join('\n');
+
+/** System instruction for the one-shot meal-plan generation (strict JSON). */
+export const MEAL_PLAN_SYSTEM_PROMPT = [
+  'Jesteś asystentem żywieniowym EVE Fit. Układasz 7-dniowy plan posiłków na podstawie ankiety użytkownika.',
+  'Nie stawiasz diagnoz medycznych. Przy chorobach lub wątpliwościach zdrowotnych odsyłasz do lekarza.',
+  'Nie wymyślasz przepisów ani wartości odżywczych: wybierasz WYŁĄCZNIE recipeId z podanego katalogu.',
+  'Nie zalecasz głodówek ani skrajnych diet.',
+  'Odpowiadasz WYŁĄCZNIE poprawnym JSON-em, bez komentarzy i bez emoji, po polsku.',
+].join('\n');
+
+/**
+ * Builds the one-shot prompt for the meal-plan wizard. The model receives the
+ * survey answers, daily goals and the filtered local recipe catalog; it may
+ * only pick recipe ids and times. Kcal/macros are computed locally afterwards.
+ */
+export function buildMealPlanPrompt(
+  answers: MealSurveyAnswers,
+  goals: FitGoals,
+  recipes: PlanRecipe[],
+  bodyProfile?: BodyProfile | null,
+): string {
+  const pattern = slotPattern(answers.mealsPerDay);
+  const catalog = recipes.filter((recipe) => recipeAllowed(recipe, answers));
+  const lines: string[] = [];
+  lines.push('Ułóż 7-dniowy plan żywieniowy (poniedziałek-niedziela) na podstawie ankiety.');
+  lines.push('');
+  lines.push('Ankieta:');
+  lines.push(`- Cel: ${GOAL_LABELS[answers.goal]}.`);
+  lines.push(`- Dieta: ${DIET_LABELS[answers.diet]}.`);
+  lines.push(`- Liczba posiłków dziennie: ${answers.mealsPerDay} (wzór slotów: ${pattern.join(', ')}).`);
+  lines.push(`- Okno posiłków: pierwszy ${answers.firstMeal}, ostatni ${answers.lastMeal}.`);
+  lines.push(`- Czas na gotowanie: ${answers.cookingTime === 'quick' ? 'do 15 minut' : answers.cookingTime === 'medium' ? 'do 30 minut' : 'bez ograniczeń'}.`);
+  lines.push(`- Budżet: ${answers.budget === 'low' ? 'oszczędny' : answers.budget === 'medium' ? 'średni' : 'bez ograniczeń'}.`);
+  lines.push(`- Pora treningu: ${answers.trainingTime}.`);
+  lines.push(`- Unikane produkty: ${answers.avoid.length > 0 ? answers.avoid.join(', ') : 'brak'}.`);
+  lines.push(`- Słodycze: ${answers.sweets}.`);
+  if (answers.notes && answers.notes.trim().length > 0) lines.push(`- Dodatkowe uwagi: ${answers.notes.trim()}`);
+  if (bodyProfile) {
+    const calc = calculateBody(bodyProfile);
+    lines.push(
+      `- Profil ciała: ${SEX_LABELS[bodyProfile.sex]}, ${bodyProfile.age} lat, ${bodyProfile.heightCm} cm, ${bodyProfile.weightKg} kg, BMI ${calc.bmi} (${BMI_CATEGORY_LABELS[calc.bmiCategory]}), TDEE ok. ${calc.tdee} kcal.`,
+    );
+  }
+  lines.push(`- Cel dnia: ${goals.kcal} kcal, B:${goals.protein} g, T:${goals.fat} g, W:${goals.carbs} g.`);
+  lines.push('');
+  lines.push('Dostępne przepisy (używaj wyłącznie tych recipeId):');
+  for (const recipe of catalog) {
+    const macros = roundMacros(recipeMacros(recipe));
+    lines.push(
+      `- ${recipe.id} | ${recipe.name} | sloty: ${recipe.slots.join(',')} | ${macros.kcal} kcal, B:${macros.protein} g, T:${macros.fat} g, W:${macros.carbs} g | alergeny: ${recipe.allergens.length > 0 ? recipe.allergens.join(',') : 'brak'} | czas: ${recipe.prepMin} min`,
+    );
+  }
+  lines.push('');
+  lines.push('Odpowiedz WYŁĄCZNIE poprawnym JSON-em w formacie:');
+  lines.push('{"summary":"krótkie podsumowanie planu","hydrationMl":2000,"tips":["konkretna wskazówka"],"days":[{"meals":[{"slot":"breakfast","recipeId":"b-owsianka-banan","time":"07:30"}]}]}');
+  lines.push('');
+  lines.push('Zasady:');
+  lines.push('- "days": dokładnie 7 dni w kolejności poniedziałek-niedziela.');
+  lines.push(`- Każdy dzień: dokładnie ${answers.mealsPerDay} posiłków, sloty zgodne ze wzorem (${pattern.join(', ')}).`);
+  lines.push('- "time": HH:MM, godziny rosnąco w ciągu dnia, między pierwszym a ostatnim posiłkiem z ankiety.');
+  lines.push('- Respektuj dietę i unikane produkty (alergeny).');
+  lines.push('- "summary": 1-2 zdania po polsku. "tips": 3-6 konkretnych wskazówek po polsku, bez emoji i bez diagnoz.');
+  lines.push('- "hydrationMl": liczba między 1500 a 3500.');
+  return lines.join('\n');
+}
 
 export type FitContextInput = {
   day: string;
@@ -62,6 +159,9 @@ export type FitContextInput = {
   meals: Meal[];
   plan?: TrainingPlan | null;
   history?: WorkoutSession[];
+  mealPlan?: MealPlan | null;
+  bodyProfile?: BodyProfile | null;
+  weightLog?: WeightEntry[];
 };
 
 function formatMacros(m: { kcal: number; protein: number; fat: number; carbs: number }): string {
@@ -100,6 +200,42 @@ export function buildFitContext(input: FitContextInput): string {
   if (input.plan) {
     const dayNames = input.plan.days.map((d) => d.name).join(', ');
     lines.push(`Plan treningowy: ${input.plan.name} (dni: ${dayNames}).`);
+  }
+  if (input.mealPlan) {
+    const planAnswers = input.mealPlan.answers;
+    lines.push(
+      `Plan żywieniowy: cel ${GOAL_LABELS[planAnswers.goal]}, dieta ${DIET_LABELS[planAnswers.diet]}, ${planAnswers.mealsPerDay} posiłki dziennie, okno ${planAnswers.firstMeal}-${planAnswers.lastMeal}${planAnswers.avoid.length > 0 ? `, unika: ${planAnswers.avoid.join(', ')}` : ''}.`,
+    );
+    if (planAnswers.notes && planAnswers.notes.trim().length > 0) {
+      lines.push(`Uwagi do planu: ${planAnswers.notes.trim()}.`);
+    }
+    const plannedDay = planDayForDayKey(input.mealPlan, input.day);
+    if (plannedDay) {
+      lines.push('Zaplanowane posiłki na dziś:');
+      for (const meal of plannedDay.meals) {
+        const macros = roundMacros(meal.macros);
+        lines.push(
+          `- ${meal.time} ${SLOT_LABELS[meal.slot]}: ${meal.title} (${macros.kcal} kcal, B:${macros.protein} g, T:${macros.fat} g, W:${macros.carbs} g)`,
+        );
+      }
+    }
+  }
+  if (input.bodyProfile) {
+    const profile = input.bodyProfile;
+    const calc = calculateBody(profile);
+    lines.push(
+      `Profil ciała: ${SEX_LABELS[profile.sex]}, ${profile.age} lat, wzrost ${profile.heightCm} cm, masa ${profile.weightKg} kg, aktywność: ${ACTIVITY_LABELS[profile.activity]}, cel: ${BODY_GOAL_LABELS[profile.goal]}.`,
+    );
+    lines.push(
+      `Kalkulator: BMI ${calc.bmi} (${BMI_CATEGORY_LABELS[calc.bmiCategory]}), zakres prawidłowej masy ${calc.healthyWeightMinKg}–${calc.healthyWeightMaxKg} kg, BMR ${calc.bmr} kcal, TDEE ${calc.tdee} kcal, cel kaloryczny ${calc.targetKcal} kcal (${calc.deltaKcal >= 0 ? '+' : ''}${calc.deltaKcal} kcal wobec utrzymania), woda ok. ${calc.waterMl} ml.`,
+    );
+  }
+  if (input.weightLog && input.weightLog.length > 0) {
+    const latest = [...input.weightLog].sort((a, b) => a.day.localeCompare(b.day)).at(-1)!;
+    const month = weightChange(input.weightLog, 30);
+    lines.push(
+      `Ostatnie ważenie: ${latest.weightKg} kg (${latest.day})${month ? `; zmiana z ostatnich 30 dni: ${month.deltaKg >= 0 ? '+' : ''}${month.deltaKg} kg` : ''}.`,
+    );
   }
   if (input.history && input.history.length > 0) {
     const last = input.history[input.history.length - 1]!;

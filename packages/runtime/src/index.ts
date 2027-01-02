@@ -53,6 +53,8 @@ type EveRuntimeNativeModule = {
   syncReminders(json: string): boolean;
   getNetworkStatus(): string;
   updateWidget(json: string): boolean;
+  updateFitWidget(json: string): boolean;
+  takeWidgetActions(): string;
   hasClipboardImage(): boolean;
   getClipboardImage(): string | null;
   getStorageSnapshot(): NativeStorageSnapshot;
@@ -292,13 +294,70 @@ export function syncReminders(reminders: ScheduledReminder[]): boolean {
 export type WidgetRow = { line1: string; line2: string; deepLink?: string };
 
 /** Pushes the home-screen widget payload; the native provider rebuilds every instance. */
-export function updateWidget(payload: { empty: boolean; rows: WidgetRow[] }): boolean {
+export function updateWidget(payload: { empty: boolean; rows: WidgetRow[]; subtitle?: string }): boolean {
   const native = getNative();
   if (!native) return false;
   try {
     return native.updateWidget(JSON.stringify(payload));
   } catch {
     return false;
+  }
+}
+
+/** Rich dashboard snapshot accepted by the EVE Fit widget. */
+export type FitWidgetPayload = {
+  day: string;
+  subtitle?: string;
+  kcalEaten: number;
+  kcalGoal: number;
+  kcalBurned?: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  proteinGoal: number;
+  carbsGoal: number;
+  fatGoal: number;
+  waterMl: number;
+  waterGoalMl: number;
+  weightKg?: number | null;
+  nextMeal?: { time: string; title: string };
+};
+
+/** One queued widget button interaction. */
+export type WidgetAction = {
+  type: string;
+  amount?: number;
+  at: number;
+};
+
+/** Pushes the EVE Fit dashboard payload; null clears the dashboard widget. */
+export function updateFitWidget(payload: FitWidgetPayload | null): boolean {
+  const native = getNative();
+  if (!native) return false;
+  try {
+    return native.updateFitWidget(payload ? JSON.stringify(payload) : 'null');
+  } catch {
+    return false;
+  }
+}
+
+/** Returns and clears widget button interactions queued while the app was closed. */
+export function takeWidgetActions(): WidgetAction[] {
+  const native = getNative();
+  if (!native) return [];
+  try {
+    const parsed = JSON.parse(native.takeWidgetActions()) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
+      .filter((item) => typeof item.type === 'string' && typeof item.at === 'number')
+      .map((item) => ({
+        type: item.type as string,
+        amount: typeof item.amount === 'number' && Number.isFinite(item.amount) ? item.amount : undefined,
+        at: item.at as number,
+      }));
+  } catch {
+    return [];
   }
 }
 

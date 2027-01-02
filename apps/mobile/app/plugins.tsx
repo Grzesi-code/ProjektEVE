@@ -42,6 +42,7 @@ const GENERIC_PERMISSION_LABELS: Record<PluginPermission, string> = {
   camera: 'Dostęp do aparatu i galerii w celu dodania zdjęć.',
   network: 'Zapytania HTTPS do wybranych, jawnych usług (bez profilowania).',
   ai: 'Wywołania modeli językowych przez lokalny silnik EVE.',
+  widget: 'Wiersze w widżecie EVE oraz rozbudowany widżet dziennika z akcjami na ekranie głównym.',
   chat: 'Tworzenie i prowadzenie rozmów w aplikacji.',
 };
 

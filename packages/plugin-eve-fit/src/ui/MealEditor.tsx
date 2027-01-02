@@ -6,8 +6,8 @@
  * confidence. The model never supplies kcal — only names and grams.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { Camera, Image as ImageIcon, Plus, Search, Trash2, X } from 'lucide-react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Check, Plus, Search, Sparkles, Trash2, X } from 'lucide-react-native';
 import {
   AppText,
   BackButton,
@@ -24,20 +24,36 @@ import {
 import type { PluginHost } from '@eve/plugin-sdk';
 import { itemMacros, itemPer100, kcalRange, mealMacros, roundMacros } from '../domain/nutrition';
 import { lookupProduct, loadProductCache, type ProductLookupResult, findFallbackProduct } from '../data/openfoodfacts';
-import type { FitMacros, FoodProduct, MealItem } from '../domain/types';
+import type { FitConfidence, FitMacros, FoodProduct, MealItem, RecognitionOption } from '../domain/types';
 import { ConfidenceChip, SourceChip, formatKcal } from './bits';
 import type { CachedProduct, FitDb } from '../data/database';
+
+/** Recognition metadata shown by the meal configurator. */
+export type MealDraftRecognition = {
+  dish?: string;
+  confidence?: FitConfidence;
+  question?: string;
+  options?: RecognitionOption[];
+};
 
 /** Editable meal state shared between the editor and the host screen. */
 export type MealDraft = {
   id?: string;
+  /** Client-side key used to update the draft while the photo is still being analyzed. */
+  clientId?: string;
   day: string;
   /** Original creation time (kept when editing an existing meal). */
   createdAt?: number;
   title: string;
   items: MealItem[];
-  /** True when the items came from photo recognition (correction screen). */
+  /** True when the items came from photo recognition (configurator screen). */
   recognized: boolean;
+  /** True while the vision model is still analyzing the photo. */
+  recognizing?: boolean;
+  /** MIME type of the in-memory photo (for the preview). */
+  photoMime?: string;
+  /** AI suggestion, certainty, clarifying question and three options for the configurator. */
+  recognition?: MealDraftRecognition;
   /** In-memory photo awaiting the keep/discard decision (recognition flow). */
   photoBase64?: string;
   /** Already-kept photo URI (editing an existing meal). */
@@ -49,6 +65,10 @@ type ItemState = MealItem & {
   searching?: boolean;
   /** Last lookup outcome label for the source chip. */
   lookupSource?: ProductLookupResult['source'];
+  /** Other names suggested by the model (configurator only). */
+  alternatives?: string[];
+  /** Set when a recognized/suggested name needs an automatic product lookup. */
+  needsLookup?: boolean;
 };
 
 let itemSeq = 0;
@@ -75,6 +95,11 @@ function toMealItem(state: ItemState): MealItem {
   };
 }
 
+function newItemId(prefix = 'item'): string {
+  itemSeq += 1;
+  return `${prefix}-${Date.now().toString(36)}-${itemSeq}`;
+}
+
 export function MealEditor({
   host,
   db,
@@ -94,6 +119,12 @@ export function MealEditor({
 }) {
   const [title, setTitle] = useState(draft.title);
   const [items, setItems] = useState<ItemState[]>(() => draft.items.map((item) => ({ ...item })));
+  const [recognized, setRecognized] = useState(draft.recognized && !draft.recognizing);
+  const [recognizing, setRecognizing] = useState(Boolean(draft.recognizing));
+  const [aiQuestion, setAiQuestion] = useState<string | null>(draft.recognition?.question ?? null);
+  const [aiConfidence, setAiConfidence] = useState<FitConfidence | null>(draft.recognition?.confidence ?? null);
+  const [options, setOptions] = useState<RecognitionOption[]>(draft.recognition?.options ?? []);
+  const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [keepPhoto, setKeepPhoto] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -158,16 +189,38 @@ export function MealEditor({
     [day, db, host],
   );
 
-  // Auto-lookup for recognized items without a product (once, on mount).
-  const autoLookupDone = useRef(false);
+  // The photo is analyzed asynchronously while the configurator is already open;
+  // sync the local state once the host replaces the draft with the AI result.
+  const recognitionKey = draft.clientId ?? draft.id ?? 'editor';
   useEffect(() => {
-    if (autoLookupDone.current) return;
-    autoLookupDone.current = true;
+    if (!draft.recognizing && draft.recognized) {
+      setRecognizing(false);
+      setRecognized(true);
+      setTitle(draft.title);
+      setItems(draft.items.map((item) => ({ ...item, needsLookup: true })));
+      setAiQuestion(draft.recognition?.question ?? null);
+      setAiConfidence(draft.recognition?.confidence ?? null);
+      const nextOptions = draft.recognition?.options ?? [];
+      setOptions(nextOptions);
+      setSelectedOption(nextOptions.length > 0 ? 0 : null);
+    } else if (!draft.recognizing && draft.recognizing !== undefined) {
+      setRecognizing(false);
+    }
+    // Only react to the host swapping the recognition result for this draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recognitionKey, draft.recognizing]);
+
+  // Auto-lookup for recognized/suggested items once (manual typing never triggers it).
+  useEffect(() => {
+    if (recognizing) return;
     for (const item of items) {
-      if (!item.product && item.name.trim().length > 0) void runLookup(item);
+      if (item.needsLookup && !item.product && !item.searching && item.name.trim().length > 0) {
+        updateItem(item.id, { needsLookup: false });
+        void runLookup(item);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [items, recognizing, runLookup]);
 
   const totals = useMemo(() => mealMacros({ id: 'draft', day, createdAt: 0, items: items.map(toMealItem) }), [day, items]);
   const rounded = roundMacros(totals);
@@ -176,6 +229,44 @@ export function MealEditor({
   const updateItem = useCallback((id: string, patch: Partial<ItemState>) => {
     setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...patch } : it)));
   }, []);
+
+  /** Applies one of the AI meal options (name + ingredient list) to the configurator. */
+  const applyOption = useCallback((index: number) => {
+    const option = options[index];
+    if (!option) return;
+    haptic('select');
+    setSelectedOption(index);
+    setTitle(option.name);
+    setItems(
+      option.items.map((item, itemIndex) => ({
+        id: newItemId(`opt-${index}-${itemIndex}`),
+        name: item.name,
+        grams: item.grams,
+        confidence: item.confidence,
+        product: null,
+        manualPer100: null,
+        alternatives: item.alternatives,
+        needsLookup: true,
+      })),
+    );
+  }, [options]);
+
+  /** Confirms or corrects an uncertain ingredient from the AI suggestions. */
+  const applyItemName = useCallback(
+    (item: ItemState, name: string) => {
+      haptic('select');
+      updateItem(item.id, {
+        name,
+        confidence: 'high',
+        product: null,
+        manualPer100: null,
+        lookupSource: undefined,
+        alternatives: undefined,
+        needsLookup: true,
+      });
+    },
+    [updateItem],
+  );
 
   const removeItem = useCallback((id: string) => {
     haptic('light');
@@ -253,19 +344,26 @@ export function MealEditor({
   );
 
   const handleSave = useCallback(() => {
+    if (recognizing) return;
     const cleaned = items
       .filter((it) => it.name.trim().length > 0 && it.grams > 0)
       .map(toMealItem);
     onSave({ ...draft, title, items: cleaned }, keepPhoto && Boolean(photoPreviewRef.current));
-  }, [draft, items, keepPhoto, onSave, title]);
+  }, [draft, items, keepPhoto, onSave, recognizing, title]);
 
   const validItems = items.filter((it) => it.name.trim().length > 0 && it.grams > 0);
 
   return (
     <Screen bottomInset tabBarInset>
       <Header
-        title={draft.recognized ? 'Korekta rozpoznania' : draft.id ? 'Edytuj posiłek' : 'Nowy posiłek'}
-        subtitle={draft.recognized ? 'zweryfikuj składniki i gramatury' : undefined}
+        title={recognizing || recognized ? 'Konfigurator posiłku' : draft.id ? 'Edytuj posiłek' : 'Nowy posiłek'}
+        subtitle={
+          recognizing
+            ? 'AI analizuje zdjęcie…'
+            : recognized
+              ? 'sprawdź sugestię AI i dopasuj posiłek'
+              : undefined
+        }
         left={<BackButton onPress={onCancel} />}
         right={
           onDelete ? (
@@ -285,30 +383,116 @@ export function MealEditor({
         }
       />
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <View style={styles.titleRow}>
-          <Pill
-            label={draft.photoBase64 ? 'Zdjęcie rozpoznane' : 'Posiłek'}
-            icon={draft.photoBase64 ? Camera : ImageIcon}
-            size="sm"
-            selected={Boolean(draft.photoBase64)}
-          />
-          {draft.recognized && draft.items.length > 0 ? (
-            <AppText variant="caption" color={colors.textMuted} style={styles.recognizedHint}>
-              Składniki rozpoznane przez model — kalorie policzone z bazy produktów, nie z modelu.
-            </AppText>
-          ) : null}
-        </View>
+        {recognizing ? (
+          <Card style={styles.aiCard}>
+            <View style={styles.busyRow}>
+              <PhotoPreview draft={draft} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <View style={styles.busyHead}>
+                  <ActivityIndicator color={colors.accentText} />
+                  <AppText variant="heading">Analizuję zdjęcie…</AppText>
+                </View>
+                <AppText variant="caption" color={colors.textMuted} style={{ marginTop: 4 }}>
+                  AI sprawdza, co jest na zdjęciu. Za chwilę zobaczysz sugestię dania i trzy opcje do wyboru.
+                </AppText>
+              </View>
+            </View>
+          </Card>
+        ) : null}
 
-        <Card padded={false} style={styles.titleCard}>
-          <View style={styles.titleInputRow}>
-            <AppText variant="caption" color={colors.textFaint} uppercase style={styles.titleHint}>
-              Nazwa posiłku
+        {recognized ? (
+          <Card style={styles.aiCard}>
+            <View style={styles.aiHead}>
+              <View style={styles.aiIcon}>
+                <Sparkles size={18} color={colors.accentText} strokeWidth={1.9} />
+              </View>
+              <PhotoPreview draft={draft} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <AppText variant="label" color={colors.textFaint} uppercase>
+                  Sugestia AI
+                </AppText>
+                <AppText variant="heading" style={{ marginTop: 2 }}>
+                  {draft.recognition?.dish || title || 'Posiłek ze zdjęcia'}
+                </AppText>
+                <View style={styles.confidenceRow}>
+                  {aiConfidence ? <ConfidenceChip confidence={aiConfidence} /> : null}
+                  <AppText variant="caption" color={colors.textMuted} style={{ flex: 1 }}>
+                    {aiConfidence === 'high'
+                      ? 'AI jest pewne rozpoznania'
+                      : 'AI nie ma pewności — sprawdź pytanie i składniki poniżej'}
+                  </AppText>
+                </View>
+              </View>
+            </View>
+            {aiConfidence !== 'high' || aiQuestion ? (
+              <View style={styles.questionBox}>
+                <AppText variant="label" color={colors.accentText} uppercase>
+                  AI dopyta
+                </AppText>
+                <AppText variant="callout" style={{ marginTop: 3 }}>
+                  {aiQuestion ?? 'Czy składniki i gramatury się zgadzają? Popraw je poniżej, jeśli coś się nie zgadza.'}
+                </AppText>
+              </View>
+            ) : null}
+          </Card>
+        ) : null}
+
+        {recognized && options.length > 0 ? (
+          <View style={styles.optionsBlock}>
+            <AppText variant="label" color={colors.textFaint} uppercase>
+              Co to może być? Wybierz opcję ({options.length})
             </AppText>
-            <TextInputLike value={title} onChange={setTitle} placeholder="np. Obiad, przekąka…" />
+            <AppText variant="caption" color={colors.textMuted} style={{ marginTop: 3, marginBottom: space.sm }}>
+              AI proponuje {options.length === 3 ? '3 wersje' : `${options.length} wersje`} dania. Wybierz właściwą —
+              nazwa i składniki uzupełnią się same, a Ty możesz je jeszcze poprawić.
+            </AppText>
+            {options.map((option, index) => {
+              const selected = selectedOption === index;
+              return (
+                <Pressable
+                  key={`${option.name}-${index}`}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={`Opcja ${index + 1}: ${option.name}`}
+                  onPress={() => applyOption(index)}
+                  style={({ pressed }) => [
+                    styles.optionCard,
+                    selected ? styles.optionCardOn : null,
+                    pressed ? { opacity: 0.85 } : null,
+                  ]}
+                >
+                  <View style={[styles.optionRadio, selected ? styles.optionRadioOn : null]}>
+                    {selected ? <Check size={14} color={colors.white} strokeWidth={2.5} /> : null}
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <AppText variant="caption" color={colors.textFaint} uppercase>
+                      Opcja {index + 1}
+                    </AppText>
+                    <AppText variant="callout" weight="medium" style={{ marginTop: 1 }}>
+                      {option.name}
+                    </AppText>
+                    <AppText variant="caption" color={colors.textMuted} numberOfLines={2} style={{ marginTop: 2 }}>
+                      {option.items.map((item) => `${item.name} ${Math.round(item.grams)} g`).join(' · ')}
+                    </AppText>
+                  </View>
+                </Pressable>
+              );
+            })}
           </View>
-        </Card>
+        ) : null}
 
-        {items.length === 0 ? (
+        {!recognizing ? (
+          <Card padded={false} style={styles.titleCard}>
+            <View style={styles.titleInputRow}>
+              <AppText variant="caption" color={colors.textFaint} uppercase style={styles.titleHint}>
+                Nazwa posiłku
+              </AppText>
+            <TextInputLike value={title} onChange={setTitle} placeholder="np. Obiad, przekąka…" />
+            </View>
+          </Card>
+        ) : null}
+
+        {!recognizing && items.length === 0 ? (
           <Card style={styles.emptyCard}>
             <AppText variant="callout" color={colors.textMuted} center>
               Brak składników. Dodaj pierwszy albo wyszukaj produktu w bazie.
@@ -327,7 +511,15 @@ export function MealEditor({
                 <View style={styles.itemNameWrap}>
                   <TextInputLike
                     value={item.name}
-                    onChange={(name) => updateItem(item.id, { name, product: null, manualPer100: null })}
+                    onChange={(name) =>
+                      updateItem(item.id, {
+                        name,
+                        confidence: 'high',
+                        product: null,
+                        manualPer100: null,
+                        alternatives: undefined,
+                      })
+                    }
                     placeholder="Składnik (np. pierś z kurczaka)"
                     autoFocus={item.name.length === 0}
                   />
@@ -365,7 +557,7 @@ export function MealEditor({
                   </View>
                 ) : (
                   <View style={styles.chipRow}>
-                    {draft.recognized ? <ConfidenceChip confidence={item.confidence} /> : null}
+                    {recognized ? <ConfidenceChip confidence={item.confidence} /> : null}
                     {item.product ? (
                       <SourceChip source={item.lookupSource === 'cache' ? 'cache' : item.product.source === 'openfoodfacts' ? 'openfoodfacts' : item.product.source} />
                     ) : item.manualPer100 ? (
@@ -405,6 +597,28 @@ export function MealEditor({
                 )}
               </View>
 
+              {recognized && (item.confidence !== 'high' || (item.alternatives?.length ?? 0) > 0) ? (
+                <View style={styles.clarifyBox}>
+                  <AppText variant="label" color={colors.accentText} uppercase>
+                    {item.confidence === 'high' ? 'AI sugeruje też inne nazwy' : 'AI nie ma pewności — czy to:'}
+                  </AppText>
+                  <View style={styles.suggestionRow}>
+                    {[item.name, ...(item.alternatives ?? [])].map((candidate) => (
+                      <Pill
+                        key={candidate}
+                        label={candidate}
+                        size="sm"
+                        selected={candidate.toLocaleLowerCase('pl-PL') === item.name.toLocaleLowerCase('pl-PL')}
+                        onPress={() => applyItemName(item, candidate)}
+                      />
+                    ))}
+                  </View>
+                  <AppText variant="caption" color={colors.textMuted} style={{ marginTop: space.xs }}>
+                    Wybierz właściwą nazwę albo wpisz ją ręcznie w polu powyżej.
+                  </AppText>
+                </View>
+              ) : null}
+
               {item.product ? (
                 <AppText variant="caption" color={colors.textFaint} style={styles.productLine} numberOfLines={2}>
                   {item.product.name}
@@ -431,14 +645,16 @@ export function MealEditor({
           );
         })}
 
-        <View style={styles.addRow}>
-          <Pill label="Dodaj składnik" icon={Plus} onPress={addItem} />
-          {items.length > 0 && !draft.recognized ? (
-            <Pill label="Wyszukaj produkt" icon={Search} onPress={() => { setSearchTargetId(null); setSearchQuery(''); setSearchResults([]); setSearchOpen(true); }} />
-          ) : null}
-        </View>
+        {!recognizing ? (
+          <View style={styles.addRow}>
+            <Pill label="Dodaj składnik" icon={Plus} onPress={addItem} />
+            {items.length > 0 && !recognized ? (
+              <Pill label="Wyszukaj produkt" icon={Search} onPress={() => { setSearchTargetId(null); setSearchQuery(''); setSearchResults([]); setSearchOpen(true); }} />
+            ) : null}
+          </View>
+        ) : null}
 
-        {draft.photoBase64 ? (
+        {!recognizing && draft.photoBase64 ? (
           <Card style={styles.photoCard}>
             <Pressable
               accessibilityRole="checkbox"
@@ -463,7 +679,7 @@ export function MealEditor({
           </Card>
         ) : null}
 
-        <Card style={styles.totalsCard}>
+        <Card style={[styles.totalsCard, recognizing ? { opacity: 0.5 } : null]}>
           <View style={styles.totalsHead}>
             <AppText variant="heading">Razem</AppText>
             <AppText variant="mono" color={colors.text} style={{ fontSize: 15, lineHeight: 20 }}>
@@ -488,7 +704,15 @@ export function MealEditor({
 
       <View style={styles.footer}>
         <Pill label="Anuluj" onPress={onCancel} size="lg" style={styles.footerBtn} />
-        <Pill label="Zapisz posiłek" onPress={handleSave} size="lg" tone="accent" selected style={styles.footerBtn} disabled={validItems.length === 0 && items.length > 0} />
+        <Pill
+          label={recognizing ? 'Analizuję…' : 'Zapisz posiłek'}
+          onPress={handleSave}
+          size="lg"
+          tone="accent"
+          selected
+          style={styles.footerBtn}
+          disabled={recognizing || (validItems.length === 0 && items.length > 0)}
+        />
       </View>
 
       {/* Manual per-100 g values */}
@@ -574,6 +798,23 @@ export function MealEditor({
   );
 }
 
+/* ------------------------------ photo preview ------------------------------ */
+
+function PhotoPreview({ draft }: { draft: MealDraft }) {
+  const uri = draft.photoBase64
+    ? `data:${draft.photoMime ?? 'image/jpeg'};base64,${draft.photoBase64}`
+    : draft.photoUri;
+  if (!uri) return null;
+  return (
+    <Image
+      source={{ uri }}
+      style={styles.photoThumb}
+      resizeMode="cover"
+      accessibilityLabel="Zdjęcie posiłku"
+    />
+  );
+}
+
 /* ------------------------------- small inputs ------------------------------ */
 
 function TextInputLike({ value, onChange, placeholder, autoFocus }: { value: string; onChange: (value: string) => void; placeholder?: string; autoFocus?: boolean }) {
@@ -615,8 +856,65 @@ function GramsInput({ value, onChange, integer }: { value: number; onChange: (va
 
 const styles = StyleSheet.create({
   scroll: { paddingBottom: space.lg },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: space.md, flexWrap: 'wrap' },
-  recognizedHint: { flex: 1, minWidth: 200 },
+  aiCard: { marginBottom: space.md },
+  aiHead: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
+  aiIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: radius.chip,
+    borderWidth: 1,
+    borderColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  busyRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  busyHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  photoThumb: { width: 68, height: 68, borderRadius: radius.cardSmall, backgroundColor: colors.surfaceRaised },
+  confidenceRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.sm, flexWrap: 'wrap' },
+  questionBox: {
+    marginTop: space.md,
+    borderWidth: 1,
+    borderColor: colors.accent,
+    borderRadius: radius.cardSmall,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    backgroundColor: colors.surfaceRaised,
+  },
+  optionsBlock: { marginBottom: space.md },
+  optionCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: space.sm,
+    borderRadius: radius.cardSmall,
+    borderWidth: 1,
+    borderColor: colors.stroke,
+    backgroundColor: colors.surface,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    marginBottom: space.sm,
+  },
+  optionCardOn: { borderColor: colors.accent, backgroundColor: colors.surfaceRaised },
+  optionRadio: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: colors.strokeStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  optionRadioOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  clarifyBox: {
+    marginTop: space.sm,
+    borderRadius: radius.cardSmall,
+    borderWidth: 1,
+    borderColor: colors.stroke,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+  },
+  suggestionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.xs },
   titleCard: { marginBottom: space.md },
   titleInputRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md },
   titleHint: { minWidth: 110 },

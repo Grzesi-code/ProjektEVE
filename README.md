@@ -31,7 +31,7 @@ EVE  →  OpenCode na telefonie  →  model (Twój klucz)  →  odpowiedź
 | **Pamięć** | profil, fakty, streszczenia rozmów — w prywatnym katalogu aplikacji |
 | **BYOK** | OpenAI, Anthropic, Google, OpenRouter, OpenCode Zen, NVIDIA NIM |
 | **Dane** | zajętość pamięci, eksport rozmów do JSON, czyszczenie kategorii |
-| **Wtyczki** | opcjonalne moduły instalowane za zgodą (Ustawienia → Wtyczki); pierwsza: **EVE Fit** — dziennik posiłków (ręcznie lub ze zdjęcia), bilans kalorii i makro z bazy produktów, plany treningowe z timerem przerw, czat „Fit" |
+| **Wtyczki** | opcjonalne moduły instalowane za zgodą (Ustawienia → Wtyczki); pierwsza: **EVE Fit** — dziennik posiłków (ręcznie lub ze zdjęcia z konfiguratorem AI), bilans kalorii i makro z bazy produktów, plan żywieniowy z ankietą, listą zakupów, powiadomieniami i widżetem, kalkulator BMI/BMR/TDEE z historią ważenia, plany treningowe z timerem przerw, czat „Fit" |
 
 **Nie jest to IDE** — bez terminala, gita i repozytoriów. To codzienny asystent.
 

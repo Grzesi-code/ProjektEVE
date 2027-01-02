@@ -19,6 +19,8 @@ import type {
   WorkoutSession,
 } from '../domain/types';
 import { DEFAULT_GOALS } from '../domain/types';
+import { parseStoredMealPlan, type MealPlan } from '../domain/mealPlan';
+import { parseBodyProfile, parseWeightLog, type BodyProfile, type WeightEntry } from '../domain/body';
 
 export const FIT_DATABASE_NAME = 'eve-fit.db';
 const SCHEMA_VERSION = 1;
@@ -329,4 +331,49 @@ export async function setSetting(db: SQLite.SQLiteDatabase, key: string, value: 
     key,
     value,
   );
+}
+
+export async function deleteSetting(db: SQLite.SQLiteDatabase, key: string): Promise<void> {
+  await db.runAsync('DELETE FROM settings WHERE key = ?', key);
+}
+
+/** Raw JSON of the daily water log (see domain/water.ts). */
+export async function getWaterLogRaw(db: SQLite.SQLiteDatabase): Promise<string | null> {
+  return getSetting(db, 'waterLog');
+}
+
+export async function saveWaterLogRaw(db: SQLite.SQLiteDatabase, raw: string): Promise<void> {
+  await setSetting(db, 'waterLog', raw);
+}
+
+/** Saved body profile used by the BMI / calorie calculator (null when not set). */
+export async function getBodyProfile(db: SQLite.SQLiteDatabase): Promise<BodyProfile | null> {
+  return parseBodyProfile(await getSetting(db, 'bodyProfile'));
+}
+
+export async function saveBodyProfile(db: SQLite.SQLiteDatabase, profile: BodyProfile): Promise<void> {
+  await setSetting(db, 'bodyProfile', JSON.stringify(profile));
+}
+
+/** Saved weighings, sorted by day (one entry per day). */
+export async function getWeightLog(db: SQLite.SQLiteDatabase): Promise<WeightEntry[]> {
+  return parseWeightLog(await getSetting(db, 'weightLog'));
+}
+
+export async function saveWeightLog(db: SQLite.SQLiteDatabase, entries: WeightEntry[]): Promise<void> {
+  await setSetting(db, 'weightLog', JSON.stringify(entries));
+}
+
+/** Stored 7-day meal plan (single active plan, JSON in settings). */
+export async function getMealPlan(db: SQLite.SQLiteDatabase): Promise<MealPlan | null> {
+  const raw = await getSetting(db, 'mealPlan');
+  return parseStoredMealPlan(raw);
+}
+
+export async function saveMealPlan(db: SQLite.SQLiteDatabase, plan: MealPlan): Promise<void> {
+  await setSetting(db, 'mealPlan', JSON.stringify(plan));
+}
+
+export async function deleteMealPlan(db: SQLite.SQLiteDatabase): Promise<void> {
+  await deleteSetting(db, 'mealPlan');
 }

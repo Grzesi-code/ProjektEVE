@@ -84,6 +84,58 @@ export type PluginHostCards = {
   prompt(): string;
 };
 
+/** One pre-formatted row contributed to the EVE home-screen widget. */
+export type PluginWidgetRow = {
+  line1: string;
+  line2: string;
+  deepLink?: string;
+};
+
+/** Rich daily snapshot rendered by the dashboard widget (EVE Fit). */
+export type PluginWidgetDashboard = {
+  /** Day key `YYYY-MM-DD`, used by the host to discard stale water actions. */
+  day: string;
+  /** Short header subtitle, e.g. the next planned meal or the active plan name. */
+  subtitle?: string;
+  kcalEaten: number;
+  kcalGoal: number;
+  kcalBurned?: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  proteinGoal: number;
+  carbsGoal: number;
+  fatGoal: number;
+  waterMl: number;
+  waterGoalMl: number;
+  weightKg?: number | null;
+  nextMeal?: { time: string; title: string };
+};
+
+/** One queued interaction from a home-screen widget button. */
+export type PluginWidgetAction = {
+  /** Action kind, e.g. `water`. */
+  type: string;
+  /** Numeric payload (for `water`: millilitres). */
+  amount?: number;
+  /** Epoch milliseconds when the user tapped the button. */
+  at: number;
+};
+
+/**
+ * Home-screen widget contribution. The host merges rows from enabled plugins
+ * with upcoming reminders (the widget renders at most three rows total), and
+ * exposes a rich dashboard widget for the latest plugin snapshot.
+ */
+export type PluginHostWidget = {
+  /** Replaces the rows contributed by this plugin; an empty array removes them. */
+  setRows(rows: PluginWidgetRow[]): void;
+  /** Replaces the rich dashboard snapshot; null removes it (plugin disabled). */
+  setDashboard(dashboard: PluginWidgetDashboard | null): void;
+  /** Returns and clears interactions queued by widget buttons since the last call. */
+  takeActions(): Promise<PluginWidgetAction[]>;
+};
+
 /** The full host object handed to a plugin at activation time. */
 export type PluginHost = {
   /** Running EVE core version (SemVer). */
@@ -94,6 +146,7 @@ export type PluginHost = {
   notifications: PluginHostNotifications;
   ai: PluginHostAi;
   cards: PluginHostCards;
+  widget: PluginHostWidget;
   /** In-app navigation (expo-router path, e.g. `/(tabs)`). */
   navigate(path: string): void;
   /** Opens a chat conversation screen by session id. */

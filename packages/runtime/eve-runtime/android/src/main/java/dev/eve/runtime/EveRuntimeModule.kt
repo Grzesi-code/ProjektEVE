@@ -428,6 +428,12 @@ class EveRuntimeModule : Module() {
     /** Stores the widget payload (JSON from JS) and rebuilds every EVE widget instance. */
     Function("updateWidget") { json: String -> EveWidget.save(context(), json) }
 
+    /** Stores the EVE Fit dashboard snapshot (`null` clears it) and rebuilds its instances. */
+    Function("updateFitWidget") { json: String -> EveFitWidget.save(context(), json) }
+
+    /** Returns queued widget button actions (JSON array) and clears the queue. */
+    Function("takeWidgetActions") { EveFitWidget.takeActions(context()) }
+
     /* -------------------------------- clipboard -------------------------------- */
 
     /**

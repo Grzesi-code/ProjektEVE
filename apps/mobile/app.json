@@ -2,7 +2,7 @@
   "expo": {
     "name": "EVE",
     "slug": "eve",
-    "version": "0.8.4",
+    "version": "0.9.0",
     "scheme": "eve",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
@@ -17,7 +17,7 @@
     "platforms": ["android"],
     "android": {
       "package": "dev.eve.assistant",
-      "versionCode": 19,
+      "versionCode": 20,
       "softwareKeyboardLayoutMode": "resize",
       "permissions": [
         "android.permission.ACCESS_COARSE_LOCATION",

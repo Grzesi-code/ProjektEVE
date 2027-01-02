@@ -6,9 +6,21 @@
  * (a small internal stack), so the host only mounts a single component.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, AppState, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { Camera, ChevronRight, Dumbbell, History, Plus, Target, Utensils, MessageSquare } from 'lucide-react-native';
+import {
+  CalendarDays,
+  Calculator,
+  Camera,
+  ChevronRight,
+  Dumbbell,
+  History,
+  Plus,
+  Sparkles,
+  Target,
+  Utensils,
+  MessageSquare,
+} from 'lucide-react-native';
 import {
   AppText,
   BackButton,
@@ -28,28 +40,68 @@ import {
 } from '@eve/ui';
 import type { PluginHost } from '@eve/plugin-sdk';
 import { dayBalance, dayKey, kcalRange, mealMacros, roundMacros } from '../domain/nutrition';
-import { MEAL_RECOGNITION_PROMPT, buildFitContext, FIT_CONTEXT_KEY, FIT_PERSONA_KEY, FIT_PERSONA_PROMPT } from '../domain/prompts';
+import {
+  MEAL_RECOGNITION_PROMPT,
+  MEAL_PLAN_SYSTEM_PROMPT,
+  buildFitContext,
+  buildMealPlanPrompt,
+  FIT_CONTEXT_KEY,
+  FIT_PERSONA_KEY,
+  FIT_PERSONA_PROMPT,
+} from '../domain/prompts';
 import { parseRecognition } from '../domain/recognition';
+import {
+  BMI_CATEGORY_LABELS,
+  calculateBody,
+  type BodyProfile,
+  type WeightEntry,
+} from '../domain/body';
+import {
+  SLOT_LABELS,
+  generateLocalMealPlan,
+  nextMealOccurrence,
+  parseAiMealPlan,
+  plannedMealToMeal,
+  swapPlannedMeal,
+  weekdayIndexFromDayKey,
+  type MealPlan,
+  type MealSurveyAnswers,
+  type PlannedMeal,
+  type PlanRecipe,
+} from '../domain/mealPlan';
 import type { FitGoals, Meal, TrainingDay, TrainingPlan, WorkoutSession } from '../domain/types';
 import {
   deleteMeal,
+  getBodyProfile,
   getGoals,
+  getMealPlan,
   getSetting,
+  getWeightLog,
   listMeals,
   listPlans,
   listWorkouts,
+  saveBodyProfile,
   saveMeal,
+  saveMealPlan,
+  saveWeightLog,
   setGoals,
   setSetting,
   type FitDb,
 } from '../data/database';
 import { deletePhotoFile, MEAL_PHOTO_PICKER_OPTIONS, saveKeptPhoto } from '../data/photos';
+import { MEAL_RECIPES } from '../data/mealRecipes';
+import { syncMealSchedule } from '../data/mealSchedule';
+import { addWaterMl, applyWidgetActions, readWaterMl, syncFitDashboard } from '../data/fitWidget';
 import { ConfidenceChip, SourceChip, formatKcal, MacroBar, ProgressBar } from './bits';
 import { MealEditor, type MealDraft } from './MealEditor';
 import { GoalsSheet } from './GoalsSheet';
 import { PlansView } from './PlansView';
 import { WorkoutView } from './WorkoutView';
 import { HistoryView } from './HistoryView';
+import { MealPlanWizard } from './MealPlanWizard';
+import { MealPlanView } from './MealPlanView';
+import { MealSuggestionsSheet } from './MealSuggestionsSheet';
+import { BodyView } from './BodyView';
 
 type FitView =
   | { kind: 'home' }
@@ -57,7 +109,10 @@ type FitView =
   | { kind: 'plans' }
   | { kind: 'plan'; plan: TrainingPlan }
   | { kind: 'workout'; plan: TrainingPlan; day: TrainingDay }
-  | { kind: 'history' };
+  | { kind: 'history' }
+  | { kind: 'mealWizard'; initial: MealSurveyAnswers | null }
+  | { kind: 'mealPlan' }
+  | { kind: 'body' };
 
 export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
   const [stack, setStack] = useState<FitView[]>([{ kind: 'home' }]);
@@ -68,34 +123,90 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
   const [history, setHistory] = useState<WorkoutSession[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [goalsOpen, setGoalsOpen] = useState(false);
+  const [mealPlan, setMealPlanState] = useState<MealPlan | null>(null);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [bodyProfile, setBodyProfile] = useState<BodyProfile | null>(null);
+  const [weightLog, setWeightLog] = useState<WeightEntry[]>([]);
+  const [waterMl, setWaterMl] = useState(0);
 
   const view = stack[stack.length - 1]!;
   const push = useCallback((next: FitView) => setStack((prev) => [...prev, next]), []);
   const back = useCallback(() => setStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev)), []);
 
   const reload = useCallback(async () => {
-    const [mealRows, goalRows, planRows, workoutRows] = await Promise.all([
-      listMeals(db, day),
-      getGoals(db),
-      listPlans(db),
-      listWorkouts(db),
-    ]);
+    const [mealRows, goalRows, planRows, workoutRows, mealPlanRow, bodyRow, weightRows, water] =
+      await Promise.all([
+        listMeals(db, day),
+        getGoals(db),
+        listPlans(db),
+        listWorkouts(db),
+        getMealPlan(db),
+        getBodyProfile(db),
+        getWeightLog(db),
+        readWaterMl(db, day),
+      ]);
     setMeals(mealRows);
     setGoalsState(goalRows);
     setPlans(planRows);
     setHistory(workoutRows);
+    setMealPlanState(mealPlanRow);
+    setBodyProfile(bodyRow);
+    setWeightLog(weightRows);
+    setWaterMl(water);
   }, [db, day]);
 
   useEffect(() => {
     void reload();
   }, [reload]);
 
+  /** Applies widget quick actions (water) and reloads when something was queued. */
+  const drainWidgetActions = useCallback(async () => {
+    try {
+      const applied = await applyWidgetActions(host, db);
+      if (applied > 0) await reload();
+    } catch {
+      // widget actions are best effort
+    }
+  }, [db, host, reload]);
+
+  useEffect(() => {
+    void drainWidgetActions();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void drainWidgetActions();
+    });
+    return () => subscription.remove();
+  }, [drainWidgetActions]);
+
+  const addWater = useCallback(
+    async (amount: number) => {
+      try {
+        haptic('select');
+        const next = await addWaterMl(db, day, amount);
+        setWaterMl(next);
+      } catch {
+        host.showNotice('Nie udało się zapisać wody.');
+      }
+    },
+    [day, db, host],
+  );
+
+  // Keep the EVE Fit dashboard widget in sync with the current day.
+  useEffect(() => {
+    if (goals === null) return;
+    void syncFitDashboard(host, db, mealPlan).catch(() => {});
+  }, [bodyProfile, db, goals, host, mealPlan, meals, waterMl, weightLog]);
+
   const balance = useMemo(
     () => (goals ? dayBalance(day, meals, goals) : null),
     [day, meals, goals],
   );
 
-  /** Photo → one-shot vision call → editor pre-filled with recognized items. */
+  /**
+   * Photo → configurator opens immediately with a loading state → the vision
+   * call fills in the AI suggestion, clarifying question and three options.
+   * The picker's cached copy is deleted right away; base64 lives only in memory
+   * while the configurator is open and disappears on save/cancel.
+   */
   const startPhotoMeal = useCallback(
     async (source: 'camera' | 'library') => {
       const permission =
@@ -106,7 +217,6 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
         host.showNotice('Brak zgody na dostęp do zdjęć.');
         return;
       }
-      setBusy('Rozpoznaję zdjęcie…');
       try {
         const result =
           source === 'camera'
@@ -117,34 +227,70 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
           host.showNotice('Nie wybrano zdjęcia.');
           return;
         }
-        const raw = await host.ai.generateWithImage(MEAL_RECOGNITION_PROMPT, {
-          base64: asset.base64,
-          mime: asset.mimeType ?? 'image/jpeg',
-          name: 'posiłek',
-        });
-        // The picker's cached copy is deleted right away; the base64 lives only
-        // in memory while the editor is open and disappears on save/cancel.
+        const mime = asset.mimeType ?? 'image/jpeg';
+        const clientId = `photo-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+        const baseDraft: MealDraft = {
+          clientId,
+          day,
+          title: '',
+          items: [],
+          recognized: false,
+          recognizing: true,
+          photoBase64: asset.base64,
+          photoMime: mime,
+        };
         deletePhotoFile(asset.uri);
-        const parsed = parseRecognition(raw);
-        push({
-          kind: 'editor',
-          draft: {
-            day,
-            title: '',
-            items:
-              parsed?.items.map((item, index) => ({
-                ...item,
-                id: `rec-${Date.now().toString(36)}-${index}`,
-              })) ?? [],
-            recognized: parsed !== null,
-            photoBase64: asset.base64,
-          },
-        });
-        if (!parsed) host.showNotice('Nie rozpoznano składników — uzupełnij posiłek ręcznie.');
+        push({ kind: 'editor', draft: baseDraft });
+
+        let populated: MealDraft;
+        try {
+          const raw = await host.ai.generateWithImage(MEAL_RECOGNITION_PROMPT, {
+            base64: asset.base64,
+            mime,
+            name: 'posiłek',
+          });
+          const parsed = parseRecognition(raw);
+          if (parsed) {
+            const stamp = Date.now().toString(36);
+            const parsedItems = parsed.items.map((item, index) => ({
+              ...item,
+              id: `rec-${stamp}-${index}`,
+            }));
+            const options = (parsed.options ?? []).map((option) => ({
+              name: option.name,
+              items: option.items.map((item) => ({ ...item })),
+            }));
+            populated = {
+              ...baseDraft,
+              recognizing: false,
+              recognized: true,
+              title: parsed.dish ?? options[0]?.name ?? '',
+              items: parsedItems,
+              recognition: {
+                dish: parsed.dish,
+                confidence: parsed.confidence,
+                question: parsed.question,
+                options: options.length > 0 ? options : undefined,
+              },
+            };
+          } else {
+            populated = { ...baseDraft, recognizing: false, recognized: false };
+            host.showNotice('Nie rozpoznano składników — uzupełnij posiłek ręcznie.');
+          }
+        } catch {
+          populated = { ...baseDraft, recognizing: false, recognized: false };
+          host.showNotice('Nie udało się przeanalizować zdjęcia. Wpisz składniki ręcznie.');
+        }
+        // Replace the loading draft only if the configurator is still open.
+        setStack((prev) =>
+          prev.map((entry) =>
+            entry.kind === 'editor' && entry.draft.clientId === clientId
+              ? { kind: 'editor' as const, draft: populated }
+              : entry,
+          ),
+        );
       } catch {
-        host.showNotice('Nie udało się przeanalizować zdjęcia. Spróbuj ponownie lub dodaj posiłek ręcznie.');
-      } finally {
-        setBusy(null);
+        host.showNotice('Nie wybrano zdjęcia.');
       }
     },
     [day, host, push],
@@ -164,7 +310,16 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
       const activePlan = plans[0] ?? null;
       await host.ai.syncChatInstructions(sessionID, {
         [FIT_PERSONA_KEY]: FIT_PERSONA_PROMPT,
-        [FIT_CONTEXT_KEY]: buildFitContext({ day, goals, meals, plan: activePlan, history }),
+        [FIT_CONTEXT_KEY]: buildFitContext({
+          day,
+          goals,
+          meals,
+          plan: activePlan,
+          history,
+          mealPlan,
+          bodyProfile,
+          weightLog,
+        }),
       });
       host.openChat(sessionID);
     } catch {
@@ -172,7 +327,115 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
     } finally {
       setBusy(null);
     }
-  }, [db, day, goals, history, host, meals, plans]);
+  }, [bodyProfile, db, day, goals, history, host, mealPlan, meals, plans, weightLog]);
+
+  /** Wizard finish: AI plan when the local engine answers with valid JSON, otherwise local plan. */
+  const generatePlan = useCallback(
+    async (answers: MealSurveyAnswers) => {
+      if (!goals) throw new Error('Brak celów dnia.');
+      const now = Date.now();
+      const local = generateLocalMealPlan(answers, goals, MEAL_RECIPES, now);
+      let next = local;
+      let notice = 'Plan żywieniowy ułożony lokalnie.';
+      try {
+        const raw = await host.ai.generateText(buildMealPlanPrompt(local.answers, goals, MEAL_RECIPES, bodyProfile), {
+          system: MEAL_PLAN_SYSTEM_PROMPT,
+        });
+        const parsed = parseAiMealPlan(raw, local.answers, goals, MEAL_RECIPES, now);
+        if (parsed) {
+          next = parsed;
+          notice = 'Plan żywieniowy ułożony przez AI.';
+        } else {
+          notice = 'Model nie zwrócił poprawnego planu — plan ułożony lokalnie.';
+        }
+      } catch {
+        notice = 'Silnik AI niedostępny — plan ułożony lokalnie.';
+      }
+      next = { ...next, remindersEnabled: mealPlan?.remindersEnabled ?? true };
+      await saveMealPlan(db, next);
+      setMealPlanState(next);
+      await syncMealSchedule(host, db, next);
+      setStack((prev) => [
+        ...prev.filter((entry) => entry.kind !== 'mealWizard' && entry.kind !== 'mealPlan'),
+        { kind: 'mealPlan' },
+      ]);
+      host.showNotice(notice);
+    },
+    [bodyProfile, db, goals, host, mealPlan],
+  );
+
+  const saveBodyProfileAndGoals = useCallback(
+    async (next: BodyProfile, nextLog: WeightEntry[]) => {
+      const calc = calculateBody(next);
+      await saveBodyProfile(db, next);
+      await saveWeightLog(db, nextLog);
+      await setGoals(db, calc.macros);
+      setBodyProfile(next);
+      setWeightLog(nextLog);
+      setGoalsState(calc.macros);
+      host.showNotice(`Profil zapisany. Cel dnia: ${calc.targetKcal} kcal.`);
+    },
+    [db, host],
+  );
+
+  const toggleMealReminders = useCallback(
+    async (enabled: boolean) => {
+      if (!mealPlan) return;
+      if (enabled) host.notifications.requestPermission();
+      const next = { ...mealPlan, remindersEnabled: enabled };
+      setMealPlanState(next);
+      await saveMealPlan(db, next);
+      await syncMealSchedule(host, db, next);
+      host.showNotice(enabled ? 'Przypomnienia o posiłkach włączone.' : 'Przypomnienia o posiłkach wyłączone.');
+    },
+    [db, host, mealPlan],
+  );
+
+  const swapMeal = useCallback(
+    async (weekday: number, mealIndex: number, recipe: PlanRecipe) => {
+      if (!mealPlan) return;
+      const next = swapPlannedMeal(mealPlan, weekday, mealIndex, recipe);
+      setMealPlanState(next);
+      await saveMealPlan(db, next);
+      await syncMealSchedule(host, db, next);
+      host.showNotice(`Zamieniono na: ${recipe.name}.`);
+    },
+    [db, host, mealPlan],
+  );
+
+  const logPlannedMeal = useCallback(
+    async (meal: PlannedMeal) => {
+      const next = plannedMealToMeal(meal, day, Date.now());
+      await saveMeal(db, next);
+      await reload();
+      host.showNotice(`Dodano do dziennika: ${meal.title}.`);
+    },
+    [day, db, host, reload],
+  );
+
+  const addRecipeToDiary = useCallback(
+    async (recipe: PlanRecipe) => {
+      const now = Date.now();
+      const meal: Meal = {
+        id: `meal-${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+        day,
+        createdAt: now,
+        title: recipe.name,
+        items: recipe.ingredients.map((ingredient, index) => ({
+          id: `ing-${now.toString(36)}-${index}`,
+          name: ingredient.name,
+          grams: ingredient.grams,
+          confidence: 'high',
+          product: null,
+          manualPer100: { ...ingredient.per100 },
+        })),
+      };
+      await saveMeal(db, meal);
+      await reload();
+      host.showNotice(`Dodano do dziennika: ${recipe.name}.`);
+    },
+    [day, db, host, reload],
+  );
 
   const saveDraft = useCallback(
     async (draft: MealDraft, keepPhoto: boolean) => {
@@ -256,6 +519,38 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
   if (view.kind === 'history') {
     return <HistoryView history={history} plans={plans} onBack={back} />;
   }
+  if (view.kind === 'mealWizard') {
+    return <MealPlanWizard initial={view.initial} onCancel={back} onGenerate={generatePlan} />;
+  }
+  if (view.kind === 'body') {
+    return (
+      <BodyView
+        profile={bodyProfile}
+        weightLog={weightLog}
+        todayKey={day}
+        onBack={back}
+        onSave={saveBodyProfileAndGoals}
+      />
+    );
+  }
+  if (view.kind === 'mealPlan') {
+    if (!mealPlan || !goals) {
+      return <MealPlanWizard initial={null} onCancel={back} onGenerate={generatePlan} />;
+    }
+    return (
+      <MealPlanView
+        plan={mealPlan}
+        goals={goals}
+        recipes={MEAL_RECIPES}
+        todayKey={day}
+        onBack={back}
+        onRegenerate={() => push({ kind: 'mealWizard', initial: mealPlan.answers })}
+        onSwap={(weekday, index, recipe) => void swapMeal(weekday, index, recipe)}
+        onToggleReminders={(enabled) => void toggleMealReminders(enabled)}
+        onLogMeal={(meal) => void logPlannedMeal(meal)}
+      />
+    );
+  }
 
   /* ---------------------------------- home --------------------------------- */
 
@@ -263,6 +558,12 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
   const kcal = totals ? Math.round(totals.kcal) : 0;
   const goalKcal = goals?.kcal ?? 0;
   const range = totals && totals.kcal > 0 ? kcalRange(totals.kcal, 'medium') : null;
+  const nextOccurrence = mealPlan ? nextMealOccurrence(mealPlan, Date.now()) : null;
+  const todayWeekday = weekdayIndexFromDayKey(day);
+  const todayPlanned = mealPlan?.days.find((entry) => entry.weekday === todayWeekday) ?? null;
+  const bodyCalc = bodyProfile ? calculateBody(bodyProfile) : null;
+  const waterGoalMl = bodyCalc?.waterMl ?? 2000;
+  const formatWater = (ml: number) => `${(ml / 1000).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} l`;
 
   return (
     <Screen bottomInset tabBarInset>
@@ -301,37 +602,132 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
           )
         }
         ListHeaderComponent={
-          balance && goals ? (
-            <Card style={styles.balanceCard}>
-              <View style={styles.balanceHead}>
-                <View>
-                  <AppText variant="display" style={{ fontSize: 30, lineHeight: 36 }}>
-                    {kcal.toLocaleString('pl-PL')}
-                    <AppText variant="callout" color={colors.textMuted}>
-                      {' '}
-                      / {goalKcal.toLocaleString('pl-PL')} kcal
+          <View>
+            {balance && goals ? (
+              <Card style={styles.balanceCard}>
+                <View style={styles.balanceHead}>
+                  <View>
+                    <AppText variant="display" style={{ fontSize: 30, lineHeight: 36 }}>
+                      {kcal.toLocaleString('pl-PL')}
+                      <AppText variant="callout" color={colors.textMuted}>
+                        {' '}
+                        / {goalKcal.toLocaleString('pl-PL')} kcal
+                      </AppText>
                     </AppText>
-                  </AppText>
-                  <AppText variant="caption" color={colors.textMuted} style={{ marginTop: 2 }}>
-                    {balance.remaining.kcal >= 0
-                      ? `zostało ${Math.round(balance.remaining.kcal).toLocaleString('pl-PL')} kcal`
-                      : `przekroczono ${Math.abs(Math.round(balance.remaining.kcal)).toLocaleString('pl-PL')} kcal`}
-                  </AppText>
+                    <AppText variant="caption" color={colors.textMuted} style={{ marginTop: 2 }}>
+                      {balance.remaining.kcal >= 0
+                        ? `zostało ${Math.round(balance.remaining.kcal).toLocaleString('pl-PL')} kcal`
+                        : `przekroczono ${Math.abs(Math.round(balance.remaining.kcal)).toLocaleString('pl-PL')} kcal`}
+                    </AppText>
+                  </View>
                 </View>
-              </View>
-              <ProgressBar ratio={balance.progress} over={balance.remaining.kcal < 0} />
-              {range ? (
-                <AppText variant="mono" color={colors.textFaint} style={{ marginTop: space.sm, fontSize: 11, lineHeight: 15 }}>
-                  szacunek z rozpoznania: ok. {Math.round(range.min).toLocaleString('pl-PL')}–{Math.round(range.max).toLocaleString('pl-PL')} kcal
-                </AppText>
-              ) : null}
-              <View style={styles.macros}>
-                <MacroBar label="Białko" value={balance.totals.protein} goal={goals.protein} unit="g" tone={balance.totals.protein > goals.protein ? 'over' : 'default'} />
-                <MacroBar label="Tłuszcze" value={balance.totals.fat} goal={goals.fat} unit="g" tone={balance.totals.fat > goals.fat ? 'over' : 'default'} />
-                <MacroBar label="Węgle" value={balance.totals.carbs} goal={goals.carbs} unit="g" tone={balance.totals.carbs > goals.carbs ? 'over' : 'default'} />
-              </View>
-            </Card>
-          ) : undefined
+                <ProgressBar ratio={balance.progress} over={balance.remaining.kcal < 0} />
+                {range ? (
+                  <AppText variant="mono" color={colors.textFaint} style={{ marginTop: space.sm, fontSize: 11, lineHeight: 15 }}>
+                    szacunek z rozpoznania: ok. {Math.round(range.min).toLocaleString('pl-PL')}–{Math.round(range.max).toLocaleString('pl-PL')} kcal
+                  </AppText>
+                ) : null}
+                <View style={styles.macros}>
+                  <MacroBar label="Białko" value={balance.totals.protein} goal={goals.protein} unit="g" tone={balance.totals.protein > goals.protein ? 'over' : 'default'} />
+                  <MacroBar label="Tłuszcze" value={balance.totals.fat} goal={goals.fat} unit="g" tone={balance.totals.fat > goals.fat ? 'over' : 'default'} />
+                  <MacroBar label="Węgle" value={balance.totals.carbs} goal={goals.carbs} unit="g" tone={balance.totals.carbs > goals.carbs ? 'over' : 'default'} />
+                </View>
+                <View style={styles.waterRow}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <AppText variant="label" color={colors.textFaint} uppercase>
+                      Woda
+                    </AppText>
+                    <AppText variant="callout" weight="medium" style={{ marginTop: 2 }}>
+                      {formatWater(waterMl)} / {formatWater(waterGoalMl)}
+                    </AppText>
+                  </View>
+                  <Pill label="+250 ml" size="sm" onPress={() => void addWater(250)} />
+                </View>
+              </Card>
+            ) : null}
+            {bodyProfile && bodyCalc ? (
+              <Card style={styles.planCard} onPress={() => push({ kind: 'body' })} accessibilityLabel="Otwórz profil ciała i kalkulator">
+                <View style={styles.planHead}>
+                  <View style={styles.mealIcon}>
+                    <Calculator size={18} color={colors.accentText} strokeWidth={1.9} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <AppText variant="label" color={colors.textFaint} uppercase>
+                      Profil ciała
+                    </AppText>
+                    <AppText variant="callout" weight="medium" numberOfLines={1} style={{ marginTop: 2 }}>
+                      BMI {bodyCalc.bmi.toLocaleString('pl-PL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} · {BMI_CATEGORY_LABELS[bodyCalc.bmiCategory]}
+                    </AppText>
+                    <AppText variant="caption" color={colors.textMuted} style={{ marginTop: 2 }} numberOfLines={1}>
+                      TDEE {formatKcal(bodyCalc.tdee)} · cel {formatKcal(bodyCalc.targetKcal)}
+                    </AppText>
+                  </View>
+                  <ChevronRight size={18} color={colors.textFaint} strokeWidth={2} />
+                </View>
+              </Card>
+            ) : (
+              <Card style={styles.planCard} onPress={() => push({ kind: 'body' })} accessibilityLabel="Oblicz BMI i zapotrzebowanie kaloryczne">
+                <View style={styles.planHead}>
+                  <View style={styles.mealIcon}>
+                    <Calculator size={18} color={colors.accentText} strokeWidth={1.9} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <AppText variant="callout" weight="medium">
+                      Kalkulator BMI i kalorii
+                    </AppText>
+                    <AppText variant="caption" color={colors.textMuted} style={{ marginTop: 2 }}>
+                      Wiek, wzrost, masa, aktywność — policz BMR, TDEE, cel kcal i makro.
+                    </AppText>
+                  </View>
+                  <ChevronRight size={18} color={colors.textFaint} strokeWidth={2} />
+                </View>
+              </Card>
+            )}
+            {mealPlan ? (
+              <Card style={styles.planCard} onPress={() => push({ kind: 'mealPlan' })} accessibilityLabel="Otwórz plan żywieniowy">
+                <View style={styles.planHead}>
+                  <View style={styles.mealIcon}>
+                    <CalendarDays size={18} color={colors.accentText} strokeWidth={1.9} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <AppText variant="label" color={colors.textFaint} uppercase>
+                      Plan żywieniowy
+                    </AppText>
+                    <AppText variant="callout" weight="medium" numberOfLines={1} style={{ marginTop: 2 }}>
+                      {nextOccurrence
+                        ? `${nextOccurrence.meal.time} · ${SLOT_LABELS[nextOccurrence.meal.slot]}: ${nextOccurrence.meal.title}`
+                        : todayPlanned
+                          ? 'Zaplanowane posiłki na dziś'
+                          : 'Plan na 7 dni'}
+                    </AppText>
+                    <AppText variant="caption" color={colors.textMuted} style={{ marginTop: 2 }} numberOfLines={1}>
+                      {nextOccurrence
+                        ? `następny posiłek · ${formatKcal(nextOccurrence.meal.macros.kcal)}`
+                        : `${mealPlan.answers.mealsPerDay} posiłki dziennie · ${mealPlan.source === 'ai' ? 'ułożony przez AI' : 'plan lokalny'}`}
+                    </AppText>
+                  </View>
+                  <ChevronRight size={18} color={colors.textFaint} strokeWidth={2} />
+                </View>
+              </Card>
+            ) : goals ? (
+              <Card tone="accent" style={styles.planCard} onPress={() => push({ kind: 'mealWizard', initial: null })} accessibilityLabel="Ułóż plan żywieniowy">
+                <View style={styles.planHead}>
+                  <View style={styles.mealIcon}>
+                    <CalendarDays size={18} color={colors.accentText} strokeWidth={1.9} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <AppText variant="callout" weight="semibold">
+                      Ułóż plan żywieniowy
+                    </AppText>
+                    <AppText variant="caption" color={colors.textMuted} style={{ marginTop: 2 }}>
+                      10 pytań, plan na tydzień, lista zakupów i przypomnienia o posiłkach.
+                    </AppText>
+                  </View>
+                  <ChevronRight size={18} color={colors.accentText} strokeWidth={2} />
+                </View>
+              </Card>
+            ) : null}
+          </View>
         }
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
@@ -340,8 +736,25 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
         <Pill label="Dodaj posiłek" icon={Plus} onPress={() => push({ kind: 'editor', draft: emptyDraft(day) })} style={styles.action} />
         <Pill label="Z zdjęcia" icon={Camera} onPress={() => void startPhotoMeal('camera')} style={styles.action} />
         <Pill label="Z galerii" icon={Camera} onPress={() => void startPhotoMeal('library')} style={styles.action} />
+        <Pill label="Co zjeść?" icon={Sparkles} onPress={() => setSuggestionsOpen(true)} style={styles.action} />
       </View>
       <Card padded={false} style={styles.menu}>
+        <ListRow
+          title="Profil ciała i kalkulator"
+          subtitle="BMI, BMR, TDEE, cel kalorii, historia ważenia"
+          icon={Calculator}
+          onPress={() => push({ kind: 'body' })}
+        />
+        <Divider />
+        <ListRow
+          title={mealPlan ? 'Plan żywieniowy' : 'Ułóż plan żywieniowy'}
+          subtitle={mealPlan ? 'posiłki, godziny, przepisy i lista zakupów' : 'ankieta, plan na tydzień i przypomnienia'}
+          icon={CalendarDays}
+          onPress={() => push(mealPlan ? { kind: 'mealPlan' } : { kind: 'mealWizard', initial: null })}
+        />
+        <Divider />
+        <ListRow title="Co teraz zjeść?" subtitle="propozycje dopasowane do pory dnia" icon={Sparkles} onPress={() => setSuggestionsOpen(true)} />
+        <Divider />
         <ListRow title="Czat Fit" subtitle="trener i żywieniowy asystent" icon={MessageSquare} onPress={() => void openFitChat()} />
         <Divider />
         <ListRow title="Plany treningowe" subtitle="trening z timerem przerw" icon={Dumbbell} onPress={() => push({ kind: 'plans' })} />
@@ -359,6 +772,16 @@ export function FitScreen({ host, db }: { host: PluginHost; db: FitDb }) {
           host.showNotice('Cele dnia zapisane.');
         }}
       />
+      {goals ? (
+        <MealSuggestionsSheet
+          visible={suggestionsOpen}
+          answers={mealPlan?.answers ?? null}
+          goals={goals}
+          recipes={MEAL_RECIPES}
+          onClose={() => setSuggestionsOpen(false)}
+          onAdd={(recipe) => void addRecipeToDiary(recipe)}
+        />
+      ) : null}
     </Screen>
   );
 }
@@ -483,7 +906,18 @@ const styles = StyleSheet.create({
   listContent: { paddingBottom: space.lg },
   balanceCard: { marginBottom: space.lg },
   balanceHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: space.md },
+  planCard: { marginBottom: space.lg },
+  planHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   macros: { marginTop: space.lg, gap: space.md },
+  waterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    marginTop: space.lg,
+    paddingTop: space.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.stroke,
+  },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.lg },
   action: { flexGrow: 1 },
   menu: { marginBottom: space.xl },

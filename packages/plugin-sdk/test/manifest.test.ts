@@ -7,7 +7,7 @@ const VALID: PluginManifest = {
   version: '0.1.0',
   minCoreVersion: '0.7.0',
   description: 'Dziennik posiłków, plany treningowe i czat fitness.',
-  permissions: ['storage', 'notifications', 'camera', 'network', 'ai', 'chat'],
+  permissions: ['storage', 'notifications', 'camera', 'network', 'ai', 'chat', 'widget'],
   capabilities: ['tab', 'chat'],
   tab: { label: 'Fit' },
 };
