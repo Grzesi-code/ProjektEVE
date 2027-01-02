@@ -56,9 +56,37 @@ describe('matchScore', () => {
     expect(matchScore('masło', 'napój cola')).toBe(0);
   });
 
-  it('gives prefix bonus for a long first token', () => {
+  it('penalizes extra tokens in product name even for prefix matches', () => {
+    // "kurczak" should not auto-match "kurczaki wieprzowe" (extra token "wieprzowe")
     const score = matchScore('kurczak', 'Kurczaki wieprzowe');
-    expect(score).toBeGreaterThan(0.75);
+    expect(score).toBeLessThan(0.5); // Extra token penalty
+    expect(score).toBeGreaterThan(0.1); // But prefix gives some credit
+  });
+
+  it('strongly penalizes category-changing suffixes for short queries', () => {
+    // "masło" should not auto-match "masło orzechowe", "masło roślinne", etc.
+    expect(matchScore('masło', 'Masło orzechowe')).toBeLessThan(0.3);
+    expect(matchScore('masło', 'Masło roślinne')).toBeLessThan(0.3);
+    expect(matchScore('masło', 'Masło kakaowe')).toBeLessThan(0.3);
+    expect(matchScore('masło', 'Masło migdałowe')).toBeLessThan(0.3);
+    expect(matchScore('masło', 'Masło klarowane')).toBeLessThan(0.3);
+
+    // "mleko" should not auto-match plant milks
+    expect(matchScore('mleko', 'Mleko kokosowe')).toBeLessThan(0.3);
+    expect(matchScore('mleko', 'Mleko migdałowe')).toBeLessThan(0.3);
+    expect(matchScore('mleko', 'Mleko czekoladowe')).toBeLessThan(0.3);
+
+    // "chleb" should not auto-match "chleb bezglutenowy"
+    expect(matchScore('chleb', 'Chleb bezglutenowy')).toBeLessThan(0.3);
+
+    // "ser" should not auto-match "ser topiony"
+    expect(matchScore('ser', 'Ser topiony')).toBeLessThan(0.3);
+  });
+
+  it('allows exact match for category-changing suffix when explicitly named', () => {
+    // If user explicitly types the full name, it should match
+    expect(matchScore('masło orzechowe', 'Masło orzechowe')).toBe(1);
+    expect(matchScore('mleko migdałowe', 'Mleko migdałowe')).toBe(1);
   });
 });
 

@@ -54,6 +54,33 @@ duży update).
   Advisories (usunięto adres e-mail z `SECURITY.md`), a historyczny wpis `0.1.0-alpha.1`
   skrócono do faktów o projekcie.
 
+## [0.8.4] - 2027-01-02
+
+Wydanie po testach emulatorowych wydania 0.8.3. Naprawy dopasowania produktów w EVE Fit,
+stabilności przewijania czatu oraz numeru wersji aplikacji na wydaniu 0.8.3 (tag `v0.8.3`
+zawierał `app.json` z wersją 0.8.2).
+
+### Fixed
+- **Numer wersji aplikacji**: `app.json`/`versionCode` zaktualizowane do `0.8.4`/`19`
+  (wydanie 0.8.3 miało w `app.json` wersję 0.8.2).
+- **EVE Fit — dopasowanie produktów do zapytania**: punktacja zamieniona na symetryczne
+  pokrycie tokenów (F1-podobne) z karą za dodatkowe tokeny produktu; kara dla krótkich
+  zapytań dopasowujących produkty z sufiksem zmieniającym kategorię („masło” ≠ „masło
+  orzechowe”, „ser” ≠ „ser topiony”). Wymagane progi: 0.7 (1 token), 0.65 (2 tokeny),
+  0.5 (3+ tokeny); `MATCH_THRESHOLD` podniesiony z 0.55 do 0.6.
+- **EVE Fit — produkty lokalne**: rozszerzono wbudowaną bazę produktów (jaja, nabiał,
+  pieczywo, ryż, makaron, kasze, płatki, mięso, ryby, warzywa, owoce, tłuszcze, orzechy,
+  inne) oraz mapę aliasów („jajecznica”, „ser żółty”, „chleb tostowy” itd.) dla zapytań,
+  których baza Open Food Facts nie obsługuje niezawodnie.
+- **Czat — przewijanie**: auto-przewijanie tylko przy faktycznym dociśnięciu do dna
+  (próg 24 px) i poza przeciąganiem/rozpędem; `scrollEventThrottle` 16; przełączanie
+  stanów `userScrollingRef`/`momentumScrollingRef`; gest swipe-back wymaga `dx > 24 px`
+  i `dx > 2.5 * dy`.
+
+### Changed
+- **EVE Fit** — plugin podniesiony do wersji `0.1.4` (`package.json`, manifest).
+- Dodano test spójności wersji `package.json` = manifest pluginu.
+
 ## [0.7.0] - 2026-12-31
 
 Wydanie poprawkowe po testach emulatorowych wydania 0.6.9: onboarding, start silnika na

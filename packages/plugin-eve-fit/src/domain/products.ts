@@ -27,36 +27,86 @@ export function normalizeName(name: string): string {
 
 /**
  * Similarity of a recognized name to a product name, 0..1.
- * Exact match wins; otherwise token overlap (recognized tokens covered by the
- * product name) with a small bonus when the product name starts with the query.
+ * Uses symmetric token coverage (F1-like) with penalty for extra product tokens.
+ * Exact match wins; category-changing suffixes are penalized for short queries.
  */
 export function matchScore(query: string, productName: string): number {
   const q = normalizeName(query);
   const p = normalizeName(productName);
   if (!q || !p) return 0;
   if (q === p) return 1;
+
   const qTokens = q.split(' ').filter(Boolean);
-  const pTokens = new Set(p.split(' ').filter(Boolean));
+  const pTokens = p.split(' ').filter(Boolean);
+  const pTokenSet = new Set(pTokens);
   if (qTokens.length === 0) return 0;
+
+  // Category-changing suffixes that should not auto-match short queries
+  // Pre-normalized (diacritics stripped) for matching against normalized tokens
+  const CATEGORY_CHANGING_SUFFIXES = new Set([
+    'orzechowe', 'roslinne', 'klarowane', 'kakaowe', 'migdalowe',
+    'bezglutenowy', 'bezglutenowa', 'bezglutenowe',
+    'topiony', 'topiona', 'topione',
+    'czekoladowy', 'czekoladowa', 'czekoladowe',
+    'migdalowy', 'migdalowa', 'migdalowe',
+    'kokosowy', 'kokosowa', 'kokosowe',
+    'sojowy', 'sojowa', 'sojowe',
+    'owocowy', 'owocowa', 'owocowe',
+    'ziarnisty', 'ziarnista', 'ziarniste',
+    'pelnoziarnisty', 'pelnoziarnista', 'pelnoziarniste',
+    'lamany', 'lamana', 'lamane',
+    'tostowy', 'tostowa', 'tostowe',
+    'swiezy', 'swieza', 'swieze',
+    'uht', 'pasturyzowany', 'pasturyzowana', 'pasturyzowane',
+  ]);
+
+  // Check for category-changing suffix: if query is 1-2 tokens and product
+  // has a category-changing suffix not in query, penalize heavily
+  const queryTokenCount = qTokens.length;
+  if (queryTokenCount <= 2) {
+    for (const token of pTokens) {
+      if (CATEGORY_CHANGING_SUFFIXES.has(token) && !qTokens.includes(token)) {
+        // Strong penalty - this product changes the category
+        return 0.15;
+      }
+    }
+  }
+
+  // Symmetric token coverage (F1-like): precision * recall / (precision + recall) * 2
+  // Precision = covered query tokens / product tokens
+  // Recall = covered query tokens / query tokens
   let covered = 0;
   for (const token of qTokens) {
-    if (pTokens.has(token)) covered += 1;
-    else if ([...pTokens].some((pt) => pt.startsWith(token) && token.length >= 4)) covered += 0.75;
+    if (pTokenSet.has(token)) covered += 1;
+    else if ([...pTokenSet].some((pt) => pt.startsWith(token) && token.length >= 4)) covered += 0.5; // Reduced partial match
   }
-  let score = covered / qTokens.length;
-  if (p.startsWith(q)) score = Math.min(1, score + 0.1);
-  return score;
+
+  const precision = covered / Math.max(1, pTokens.length);
+  const recall = covered / Math.max(1, qTokens.length);
+  let score = (precision + recall) > 0 ? (2 * precision * recall) / (precision + recall) : 0;
+
+  // Small bonus for exact prefix match (product starts with query)
+  if (p.startsWith(q)) score = Math.min(1, score + 0.05);
+
+  // Penalty for extra tokens in product (longer names are less precise)
+  const extraTokens = pTokens.length - qTokens.length;
+  if (extraTokens > 0) {
+    score *= Math.max(0.5, 1 - extraTokens * 0.08); // Up to ~40% penalty for 5 extra tokens
+  }
+
+  return Math.max(0, Math.min(1, score));
 }
 
 /** Minimum score for accepting a match; below it the item stays "no data". */
-export const MATCH_THRESHOLD = 0.55;
+export const MATCH_THRESHOLD = 0.6;
 
 /** Returns the effective threshold based on query complexity (multi-word queries are more specific). */
 export function effectiveThreshold(query: string): number {
   const tokens = normalizeName(query).split(' ').filter(Boolean);
-  // Multi-word queries: lower threshold since they're more specific
-  if (tokens.length >= 3) return 0.45;
-  if (tokens.length === 2) return 0.5;
+  // Short queries need higher threshold to avoid false matches
+  if (tokens.length === 1) return 0.7;   // "masło" needs strong match
+  if (tokens.length === 2) return 0.65;  // "ser żółty"
+  if (tokens.length >= 3) return 0.5;    // longer queries are more specific
   return MATCH_THRESHOLD;
 }
 

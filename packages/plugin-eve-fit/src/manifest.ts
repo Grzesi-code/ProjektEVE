@@ -7,7 +7,7 @@ import type { PluginManifest } from '@eve/plugin-sdk';
 export const EVE_FIT_MANIFEST: PluginManifest = {
   id: 'dev.eve.plugin.fit',
   name: 'EVE Fit',
-  version: '0.1.0',
+  version: '0.1.4',
   minCoreVersion: '0.7.0',
   description:
     'Dziennik posiłków (ręcznie lub ze zdjęcia), bilans kalorii i makroskładników, plany treningowe z timerem przerw oraz osobny czat fitness. Wszystko zapisywane lokalnie na telefonie.',

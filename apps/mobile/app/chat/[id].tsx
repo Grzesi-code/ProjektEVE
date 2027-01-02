@@ -207,10 +207,12 @@ export default function ChatScreen() {
   const [refreshModelsBusy, setRefreshModelsBusy] = useState(false);
   const listRef = useRef<FlatList<Message>>(null);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
-  // Auto-scroll only while the user is at the bottom of the conversation. Scrolling up
-  // (even a fast fling through a long history) must not yank the list back to the newest
-  // message when virtualization changes the content size.
+  // Auto-scroll only while the user is at the bottom of the conversation.
+  // We track explicit user scrolling intent and momentum to prevent the list from
+  // yanking back to the newest message when virtualization changes content size.
   const autoFollowRef = useRef(true);
+  const userScrollingRef = useRef(false);
+  const momentumScrollingRef = useRef(false);
 
   const currentModel: ModelInfo | undefined = defaultModel ?? models[0];
   // While the model list is still loading (e.g. right after returning to the app) fall back to
@@ -229,8 +231,10 @@ export default function ChatScreen() {
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => false,
+        // Require stronger horizontal intent: dx > 24px AND dx > 2.5 * dy
+        // This prevents vertical scrolling and shallow diagonal gestures from triggering back
         onMoveShouldSetPanResponderCapture: (_event, gesture) =>
-          swipeBackEnabled && Math.abs(gesture.dx) > 18 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 2,
+          swipeBackEnabled && Math.abs(gesture.dx) > 24 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 2.5,
         onPanResponderTerminationRequest: () => true,
         onPanResponderRelease: (_event, gesture) => {
           const distance = Math.abs(gesture.dx);
@@ -272,7 +276,7 @@ export default function ChatScreen() {
   // scroll on long conversations (several callers would otherwise fight inside one frame).
   const scrollRafRef = useRef<number | null>(null);
   const scrollToEnd = useCallback((animated = true) => {
-    if (!autoFollowRef.current) return;
+    if (!autoFollowRef.current || userScrollingRef.current || momentumScrollingRef.current) return;
     if (scrollRafRef.current !== null) return;
     scrollRafRef.current = requestAnimationFrame(() => {
       scrollRafRef.current = null;
@@ -282,16 +286,48 @@ export default function ChatScreen() {
   const handleListScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
     const distanceFromEnd = contentSize.height - (contentOffset.y + layoutMeasurement.height);
-    if (distanceFromEnd <= 100) autoFollowRef.current = true;
+    // Only auto-follow when truly at the bottom (within 24px) and not during user/momentum scroll
+    if (!userScrollingRef.current && !momentumScrollingRef.current && distanceFromEnd <= 24) {
+      autoFollowRef.current = true;
+    }
     setShowScrollDown(distanceFromEnd > 320);
   }, []);
   const handleScrollBeginDrag = useCallback(() => {
     // Stop following immediately on touch, before the first scroll event arrives.
+    userScrollingRef.current = true;
     autoFollowRef.current = false;
+  }, []);
+
+  const handleMomentumScrollBegin = useCallback(() => {
+    momentumScrollingRef.current = true;
+    autoFollowRef.current = false;
+  }, []);
+
+  const handleMomentumScrollEnd = useCallback(() => {
+    momentumScrollingRef.current = false;
+    // Re-enable auto-follow only if we're actually at the bottom
+    // The next scroll event will check distance and set autoFollowRef accordingly
+  }, []);
+
+  const handleScrollEndDrag = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    userScrollingRef.current = false;
+    // If momentum didn't start (no fling), re-evaluate follow state based on position
+    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+    const distanceFromEnd = contentSize.height - (contentOffset.y + layoutMeasurement.height);
+    if (!momentumScrollingRef.current && distanceFromEnd <= 24) {
+      autoFollowRef.current = true;
+    }
   }, []);
   useEffect(() => {
     scrollToEnd(messages.length <= 2);
   }, [messages.length, scrollToEnd]);
+
+  // Only auto-scroll on content size change when we're truly following and user isn't scrolling
+  useEffect(() => {
+    if (autoFollowRef.current && !userScrollingRef.current && !momentumScrollingRef.current) {
+      scrollToEnd(false);
+    }
+  }, [messages.length]);
   const lastTextLength = lastMessage ? lastMessage.parts.reduce((n, p) => n + (p.type === 'text' ? p.text.length : 0), 0) : 0;
   useEffect(() => {
     if (streaming) scrollToEnd(false);
@@ -723,14 +759,21 @@ export default function ChatScreen() {
           contentContainerStyle={styles.messages}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
-          scrollEventThrottle={64}
+          scrollEventThrottle={16}
           windowSize={11}
           initialNumToRender={12}
           maxToRenderPerBatch={10}
           updateCellsBatchingPeriod={50}
           onScroll={handleListScroll}
           onScrollBeginDrag={handleScrollBeginDrag}
-          onContentSizeChange={() => scrollToEnd(false)}
+          onScrollEndDrag={handleScrollEndDrag}
+          onMomentumScrollBegin={handleMomentumScrollBegin}
+          onMomentumScrollEnd={handleMomentumScrollEnd}
+          onContentSizeChange={() => {
+            if (autoFollowRef.current && !userScrollingRef.current && !momentumScrollingRef.current) {
+              scrollToEnd(false);
+            }
+          }}
           ListHeaderComponent={
             !adapter ? (
               <Card style={{ marginBottom: space.md }}>
