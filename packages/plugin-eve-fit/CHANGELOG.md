@@ -3,7 +3,7 @@
 Wszystkie istotne zmiany wtyczki EVE Fit. Format oparty na
 [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersjonowanie SemVer.
 
-## [Unreleased]
+## [0.4.0] - 2027-01-02
 
 ### Added
 - **Adaptacja i przegląd**: sugestia korekty celu kalorii i makro na podstawie trendu masy

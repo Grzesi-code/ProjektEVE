@@ -8,7 +8,7 @@ Wersjonowanie od `0.2.0`: **SemVer 2.0.0 (`X.Y.Z`)** — `MAJOR` zostaje `0` do 
 poprawki błędów. Przykłady: `0.2.0` (nowe funkcje) → `0.2.1` (poprawka) → `0.3.0` (kolejny
 duży update).
 
-## [Unreleased]
+## [0.11.0] - 2027-01-02
 
 ### Added
 - **Widżety i powiadomienia EVE (0.11.0)**: nowy widżet EVE Coach 4x2 z fokusem dnia,
